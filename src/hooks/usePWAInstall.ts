@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -6,12 +6,37 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+const INSTALLED_STORAGE_KEY = 'yusuf_pwa_installed';
+
+function readPersistedInstalled(): boolean {
+  try {
+    return localStorage.getItem(INSTALLED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writePersistedInstalled(): void {
+  try {
+    localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => readPersistedInstalled());
   const [isIOS, setIsIOS] = useState(false);
   const [isInIframe, setIsInIframe] = useState(false);
   const [installing, setInstalling] = useState(false);
+
+  const markInstalled = useCallback(() => {
+    writePersistedInstalled();
+    setIsInstalled(true);
+    setDeferredPrompt(null);
+    setInstalling(false);
+  }, []);
 
   useEffect(() => {
     registerSW({ immediate: true });
@@ -19,7 +44,11 @@ export function usePWAInstall() {
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
+
+    if (isStandalone || readPersistedInstalled()) {
+      writePersistedInstalled();
+      setIsInstalled(true);
+    }
 
     const userAgent = window.navigator.userAgent.toLowerCase();
     const isIOSDevice =
@@ -39,9 +68,7 @@ export function usePWAInstall() {
     };
 
     const handleAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-      setInstalling(false);
+      markInstalled();
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -51,7 +78,7 @@ export function usePWAInstall() {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
+  }, [markInstalled]);
 
   const install = async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
     if (!deferredPrompt) return 'unavailable';
@@ -60,8 +87,7 @@ export function usePWAInstall() {
       await deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') {
-        setIsInstalled(true);
-        setDeferredPrompt(null);
+        markInstalled();
         return 'accepted';
       }
       return 'dismissed';
@@ -77,6 +103,7 @@ export function usePWAInstall() {
     isInIframe,
     installing,
     install,
+    markInstalled,
   };
 }
 

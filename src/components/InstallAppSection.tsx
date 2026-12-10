@@ -18,9 +18,21 @@ interface InstallAppProps {
 export const InstallAppAction: React.FC<InstallAppProps> = ({
   variant = 'hero',
 }) => {
-  const { isInstallable, isInstalled, isIOS, isInIframe, installing, install } =
-    usePWAInstall();
+  const {
+    isInstallable,
+    isInstalled,
+    isIOS,
+    isInIframe,
+    installing,
+    install,
+    markInstalled,
+  } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
+
+  // Remove the download/install button completely for the user who installed the app
+  if (isInstalled) {
+    return null;
+  }
 
   const handleInstallClick = async () => {
     if (isInstallable) {
@@ -34,14 +46,6 @@ export const InstallAppAction: React.FC<InstallAppProps> = ({
   };
 
   if (variant === 'compact') {
-    if (isInstalled) {
-      return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#043931] whitespace-nowrap shrink-0">
-          <CheckCircle2 className="w-4 h-4" />
-          Ilova o'rnatilgan
-        </span>
-      );
-    }
     return (
       <>
         <button
@@ -57,6 +61,10 @@ export const InstallAppAction: React.FC<InstallAppProps> = ({
           <InstallGuideModal
             isIOS={isIOS}
             isInIframe={isInIframe}
+            onConfirmInstalled={() => {
+              markInstalled();
+              setShowGuideModal(false);
+            }}
             onClose={() => setShowGuideModal(false)}
           />
         )}
@@ -89,22 +97,15 @@ export const InstallAppAction: React.FC<InstallAppProps> = ({
           </div>
 
           <div className="shrink-0">
-            {isInstalled ? (
-              <div className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">
-                <CheckCircle2 className="w-4 h-4" />
-                Qurilmaga o'rnatilgan
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleInstallClick}
-                disabled={installing}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer min-h-[48px]"
-              >
-                <Download className="w-4 h-4" />
-                {installing ? "O'rnatilmoqda..." : "Ilovani yuklab olish"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              disabled={installing}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer min-h-[48px]"
+            >
+              <Download className="w-4 h-4" />
+              {installing ? "O'rnatilmoqda..." : "Ilovani yuklab olish"}
+            </button>
           </div>
         </div>
       </div>
@@ -113,6 +114,10 @@ export const InstallAppAction: React.FC<InstallAppProps> = ({
         <InstallGuideModal
           isIOS={isIOS}
           isInIframe={isInIframe}
+          onConfirmInstalled={() => {
+            markInstalled();
+            setShowGuideModal(false);
+          }}
           onClose={() => setShowGuideModal(false)}
         />
       )}
@@ -123,12 +128,14 @@ export const InstallAppAction: React.FC<InstallAppProps> = ({
 interface InstallGuideModalProps {
   isIOS: boolean;
   isInIframe: boolean;
+  onConfirmInstalled: () => void;
   onClose: () => void;
 }
 
 const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
   isIOS,
   isInIframe,
+  onConfirmInstalled,
   onClose,
 }) => {
   return (
@@ -238,13 +245,23 @@ const InstallGuideModal: React.FC<InstallGuideModalProps> = ({
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-5 w-full py-2.5 rounded-xl bg-slate-100 text-slate-900 text-sm font-medium hover:bg-slate-200 transition-colors cursor-pointer min-h-[44px]"
-        >
-          Tushunarli
-        </button>
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={onConfirmInstalled}
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#043931] text-white text-xs sm:text-sm font-semibold hover:bg-[#064e43] transition-colors cursor-pointer min-h-[44px]"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            O'rnatib bo'ldim
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="py-2.5 px-3 rounded-xl bg-slate-100 text-slate-900 text-xs sm:text-sm font-medium hover:bg-slate-200 transition-colors cursor-pointer min-h-[44px]"
+          >
+            Keyinroq
+          </button>
+        </div>
       </div>
     </div>
   );

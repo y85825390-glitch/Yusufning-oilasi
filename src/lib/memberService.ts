@@ -103,6 +103,7 @@ export async function registerMemberWithNameOnly(params: {
     familyRole: "A'zo" as FamilyRole,
     city: safeCity,
     madhab: 'hanafi' as MadhabType,
+    memorizedPora: -1,
     todayDate,
     todayPoints: 0,
     todayCompletedCount: 0,
@@ -125,6 +126,7 @@ export async function registerMemberWithNameOnly(params: {
       familyRole: "A'zo",
       city: safeCity,
       madhab: 'hanafi',
+      memorizedPora: -1,
       todayDate,
       todayPoints: 0,
       todayCompletedCount: 0,
@@ -163,6 +165,23 @@ export async function updateMemberSettings(
       notificationsEnabled: updates.notificationsEnabled,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateMemorizedPora(
+  uid: string,
+  memorizedPora: number
+): Promise<number> {
+  const safePora = Math.max(0, Math.min(30, Math.round(memorizedPora)));
+  const path = `members/${uid}`;
+  try {
+    await updateDoc(doc(db, 'members', uid), {
+      memorizedPora: safePora,
+      updatedAt: serverTimestamp(),
+    });
+    return safePora;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -273,6 +292,7 @@ export async function toggleDailyAction(params: {
         shom: nextLog.shom,
         xufton: nextLog.xufton,
         quran: nextLog.quran,
+        takror: Boolean(nextLog.takror),
         zikr: nextLog.zikr,
         familyHelp: nextLog.familyHelp,
         sadaqa: nextLog.sadaqa,

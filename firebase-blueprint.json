@@ -39,6 +39,10 @@
           "description": "Asr calculation school.",
           "enum": ["hanafi", "shafi"]
         },
+        "memorizedPora": {
+          "type": "number",
+          "description": "Number of Quran juz/pora memorized (-1 if not asked yet, 0 if none, 1-30 if memorized)."
+        },
         "todayDate": {
           "type": "string",
           "description": "Latest active date key in YYYY-MM-DD format.",
@@ -48,11 +52,11 @@
         },
         "todayPoints": {
           "type": "number",
-          "description": "Points earned on todayDate (0-150)."
+          "description": "Points earned on todayDate (0-165)."
         },
         "todayCompletedCount": {
           "type": "number",
-          "description": "Number of daily deeds completed on todayDate (0-9)."
+          "description": "Number of daily deeds completed on todayDate (0-10)."
         },
         "totalPoints": {
           "type": "number",
@@ -101,7 +105,7 @@
     },
     "DailyPrayerLog": {
       "title": "DailyPrayerLog",
-      "description": "Daily checklist of 5 prayers and 4 extra good deeds for a specific member and date.",
+      "description": "Daily checklist of 5 prayers and extra good deeds including Quran revision for a specific member and date.",
       "type": "object",
       "properties": {
         "uid": {
@@ -122,6 +126,7 @@
         "shom": { "type": "boolean" },
         "xufton": { "type": "boolean" },
         "quran": { "type": "boolean" },
+        "takror": { "type": "boolean" },
         "zikr": { "type": "boolean" },
         "familyHelp": { "type": "boolean" },
         "sadaqa": { "type": "boolean" },

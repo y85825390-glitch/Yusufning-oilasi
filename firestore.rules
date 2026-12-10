@@ -41,6 +41,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'familyGroup', 'displayName', 'familyRole', 'city', 'madhab',
+          'memorizedPora',
           'todayDate', 'todayPoints', 'todayCompletedCount',
           'totalPoints', 'totalPrayersCompleted', 'streakDays',
           'notificationsEnabled', 'createdAt', 'updatedAt'
@@ -51,9 +52,10 @@ service cloud.firestore {
         && isValidFamilyRole(data.familyRole)
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 40
         && isValidMadhab(data.madhab)
+        && (!('memorizedPora' in data) || (data.memorizedPora is int && data.memorizedPora >= -1 && data.memorizedPora <= 30))
         && isValidDateKey(data.todayDate)
-        && data.todayPoints is int && data.todayPoints >= 0 && data.todayPoints <= 150
-        && data.todayCompletedCount is int && data.todayCompletedCount >= 0 && data.todayCompletedCount <= 9
+        && data.todayPoints is int && data.todayPoints >= 0 && data.todayPoints <= 165
+        && data.todayCompletedCount is int && data.todayCompletedCount >= 0 && data.todayCompletedCount <= 10
         && data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 1000000
         && data.totalPrayersCompleted is int && data.totalPrayersCompleted >= 0 && data.totalPrayersCompleted <= 100000
         && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650
@@ -70,7 +72,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'dateKey', 'bomdod', 'peshin', 'asr', 'shom', 'xufton',
-          'quran', 'zikr', 'familyHelp', 'sadaqa',
+          'quran', 'takror', 'zikr', 'familyHelp', 'sadaqa',
           'dailyPoints', 'completedCount', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == memberId && isValidId(data.uid)
@@ -81,11 +83,12 @@ service cloud.firestore {
         && data.shom is bool
         && data.xufton is bool
         && data.quran is bool
+        && (!('takror' in data) || data.takror is bool)
         && data.zikr is bool
         && data.familyHelp is bool
         && data.sadaqa is bool
-        && data.dailyPoints is int && data.dailyPoints >= 0 && data.dailyPoints <= 150
-        && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 9
+        && data.dailyPoints is int && data.dailyPoints >= 0 && data.dailyPoints <= 165
+        && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 10
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -114,7 +117,7 @@ service cloud.firestore {
         && (
           (
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'familyRole', 'city', 'madhab', 'notificationsEnabled', 'updatedAt'
+              'displayName', 'familyRole', 'city', 'madhab', 'memorizedPora', 'notificationsEnabled', 'updatedAt'
             ])
             && incoming().todayDate == existing().todayDate
             && incoming().todayPoints == existing().todayPoints
@@ -133,7 +136,7 @@ service cloud.firestore {
             && incoming().city == existing().city
             && incoming().madhab == existing().madhab
             && incoming().notificationsEnabled == existing().notificationsEnabled
-            && incoming().totalPoints <= existing().totalPoints + 150
+            && incoming().totalPoints <= existing().totalPoints + 165
             && incoming().totalPrayersCompleted <= existing().totalPrayersCompleted + 5
             && incoming().streakDays <= existing().streakDays + 1
           )
@@ -168,7 +171,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'bomdod', 'peshin', 'asr', 'shom', 'xufton',
-            'quran', 'zikr', 'familyHelp', 'sadaqa',
+            'quran', 'takror', 'zikr', 'familyHelp', 'sadaqa',
             'dailyPoints', 'completedCount', 'updatedAt'
           ]);
 

@@ -292,7 +292,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-800">
                         <div>+{member.effectiveTodayPoints}</div>
                         <div className="text-[11px] text-slate-500">
-                          {member.effectiveTodayCount}/9 amal
+                          {member.effectiveTodayCount}/
+                          {member.memorizedPora && member.memorizedPora > 0 ? 10 : 9} amal
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-600 hidden sm:table-cell">

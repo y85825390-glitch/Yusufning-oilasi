@@ -3,6 +3,7 @@ import {
   Award,
   Bell,
   BellOff,
+  BookOpen,
   Check,
   Clock,
   Flame,
@@ -11,15 +12,18 @@ import {
   Settings,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import {
   calculatePrayerSchedule,
+  calculateQuranTakrorPlan,
   createEmptyDailyLog,
   DEED_ITEMS,
   getLast7Days,
   getMotivationRank,
   getTodayDateKey,
   MAX_DAILY_POINTS,
+  TAKROR_POINTS,
 } from '../lib/prayers';
 import type {
   ActionKey,
@@ -43,6 +47,7 @@ interface CabinetViewProps {
   onRequestNotificationPermission: () => Promise<NotificationPermission>;
   onSendTestNotification: () => Promise<void>;
   onToggleAction: (dateKey: string, actionKey: ActionKey) => Promise<void>;
+  onUpdateMemorizedPora: (poraCount: number) => Promise<number>;
   onUpdateProfile: (values: {
     displayName: string;
     familyRole: FamilyRole;
@@ -66,15 +71,38 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   onRequestNotificationPermission,
   onSendTestNotification,
   onToggleAction,
+  onUpdateMemorizedPora,
   onUpdateProfile,
   onSignOut,
 }) => {
   const todayKey = getTodayDateKey(now);
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const [showSettings, setShowSettings] = useState(false);
+  const [showTakrorModal, setShowTakrorModal] = useState(false);
+  const [poraInput, setPoraInput] = useState<number>(() =>
+    typeof member.memorizedPora === 'number' && member.memorizedPora >= 0
+      ? member.memorizedPora
+      : 4
+  );
+  const [savingPora, setSavingPora] = useState(false);
+  const [pendingTakrorAfterSetup, setPendingTakrorAfterSetup] = useState(false);
   const [pendingAction, setPendingAction] = useState<ActionKey | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+
+  const hasAskedMemorized =
+    typeof member.memorizedPora === 'number' && member.memorizedPora >= 0;
+  const memorizedPoraValue = hasAskedMemorized ? member.memorizedPora! : 0;
+  const takrorPlan = useMemo(
+    () => calculateQuranTakrorPlan(memorizedPoraValue),
+    [memorizedPoraValue]
+  );
+  const previewTakrorPlan = useMemo(
+    () => calculateQuranTakrorPlan(poraInput),
+    [poraInput]
+  );
+  const maxDailyPointsForMember = takrorPlan.required ? MAX_DAILY_POINTS : 150;
+  const maxDailyItemsForMember = takrorPlan.required ? 10 : 9;
 
   const days7 = useMemo(() => getLast7Days(now), [todayKey]);
 
@@ -216,11 +244,11 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
               <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
                 <span>Tanlangan kun balli</span>
                 <span className="font-mono tabular-nums">
-                  {activeLog.completedCount}/9 amal
+                  {activeLog.completedCount}/{maxDailyItemsForMember} amal
                 </span>
               </div>
               <p className="font-mono tabular-nums text-2xl font-bold text-slate-900 mt-2">
-                {activeLog.dailyPoints} / {MAX_DAILY_POINTS}
+                {activeLog.dailyPoints} / {maxDailyPointsForMember}
               </p>
               <div className="w-full h-2 bg-slate-100 rounded-full mt-3 overflow-hidden">
                 <div
@@ -228,7 +256,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                   style={{
                     width: `${Math.min(
                       100,
-                      Math.round((activeLog.dailyPoints / MAX_DAILY_POINTS) * 100)
+                      Math.round((activeLog.dailyPoints / maxDailyPointsForMember) * 100)
                     )}%`,
                   }}
                 />
@@ -462,7 +490,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
               </div>
             </section>
 
-            {/* Right 5 cols: Extra Daily Good Deeds */}
+            {/* Right 5 cols: Extra Daily Good Deeds + Kunlik Qur'on Takrori */}
             <section className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
                 <div>
@@ -474,11 +502,126 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                   </p>
                 </div>
                 <span className="text-xs font-mono tabular-nums font-semibold text-[#B8860B]">
-                  +50 ballgacha
+                  {takrorPlan.required ? '+65 ballgacha' : '+50 ballgacha'}
                 </span>
               </div>
 
               <div className="divide-y divide-slate-100">
+                {/* Kunlik Qur'on Takrori */}
+                {!hasAskedMemorized ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPoraInput(4);
+                      setPendingTakrorAfterSetup(true);
+                      setShowTakrorModal(true);
+                    }}
+                    className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-amber-50/50 transition-colors cursor-pointer min-h-[68px]"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <span className="mt-0.5 w-7 h-7 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 flex items-center justify-center shrink-0">
+                        <BookOpen className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900">
+                          Kunlik Qur'on takrori
+                        </p>
+                        <p className="text-xs text-amber-800 mt-0.5">
+                          Belgilashdan oldin: Siz Qur'ondan qancha yod olgansiz?
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-semibold text-[#043931] shrink-0">
+                      Tanlash
+                    </span>
+                  </button>
+                ) : !takrorPlan.required ? (
+                  <div className="px-5 py-4 flex items-center justify-between gap-4 bg-slate-50/60 min-h-[68px]">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <span className="mt-0.5 w-7 h-7 rounded-lg border border-slate-200 bg-white text-slate-400 flex items-center justify-center shrink-0">
+                        <BookOpen className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-700">
+                          Kunlik Qur'on takrori
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Siz hali yod olmagansiz — kunlik takror shart emas.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPoraInput(0);
+                        setPendingTakrorAfterSetup(false);
+                        setShowTakrorModal(true);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0 min-h-[36px]"
+                    >
+                      O'zgartirish
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    className={`flex items-center justify-between gap-2 px-5 py-4 transition-colors min-h-[68px] ${
+                      activeLog.takror ? 'bg-emerald-50/60' : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      disabled={pendingAction === 'takror'}
+                      onClick={() => handleToggle('takror')}
+                      className="flex-1 flex items-start gap-3.5 text-left min-w-0 cursor-pointer"
+                    >
+                      <span
+                        className={`mt-0.5 w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                          activeLog.takror
+                            ? 'bg-[#043931] border-[#043931] text-white'
+                            : 'border-slate-300 bg-white text-transparent'
+                        }`}
+                      >
+                        <Check className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-slate-900">
+                            Kunlik Qur'on takrori
+                          </span>
+                          <span className="text-xs font-mono tabular-nums text-[#043931] font-semibold">
+                            ({takrorPlan.memorizedPora} pora)
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          Kuniga {takrorPlan.minDailyPages} bet, qurbingiz yetsa{' '}
+                          {takrorPlan.maxDailyPages} betgacha takror qiling
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPoraInput(memorizedPoraValue);
+                          setPendingTakrorAfterSetup(false);
+                          setShowTakrorModal(true);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer min-h-[34px]"
+                      >
+                        O'zgartirish
+                      </button>
+                      <span
+                        className={`font-mono tabular-nums text-xs font-semibold ${
+                          activeLog.takror ? 'text-emerald-700' : 'text-slate-500'
+                        }`}
+                      >
+                        +{TAKROR_POINTS}b
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {DEED_ITEMS.map((deed) => {
                   const completed = activeLog[deed.key];
                   const isSaving = pendingAction === deed.key;
@@ -527,6 +670,144 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
             </section>
           </div>
         </>
+      )}
+
+      {/* Memorized Quran Pora Question Modal */}
+      {showTakrorModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="takror-modal-title"
+        >
+          <div className="w-full sm:max-w-md bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl p-6">
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <h3
+                  id="takror-modal-title"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  Siz Qur'ondan qancha yod olgansiz?
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Yod olgan miqdoringizga qarab kunlik qulay takror rejasi tuziladi.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTakrorModal(false)}
+                aria-label="Yopish"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-2">
+                {[0, 1, 2, 4, 10, 30].map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setPoraInput(val)}
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer min-h-[40px] ${
+                      poraInput === val
+                        ? 'bg-[#043931] border-[#043931] text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {val === 0 ? 'Yod olmaganman' : `${val} pora`}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1.5">
+                  <span>Yod olingan pora soni</span>
+                  <span className="font-mono tabular-nums font-bold text-[#043931]">
+                    {poraInput === 0 ? '0 pora (yod olmagan)' : `${poraInput} pora`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={30}
+                  step={1}
+                  value={poraInput}
+                  onChange={(e) => setPoraInput(Number(e.target.value))}
+                  className="w-full accent-[#043931] cursor-pointer"
+                />
+              </div>
+
+              <div
+                className={`p-4 rounded-xl border text-sm ${
+                  previewTakrorPlan.required
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+              >
+                <p className="font-semibold">{previewTakrorPlan.summaryText}</p>
+                {previewTakrorPlan.required && (
+                  <p className="text-xs text-emerald-800 mt-1">
+                    Jami {previewTakrorPlan.totalMemorizedPages} bet yod olingan · Kunlik imkoniyat hisobiga moslangan
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={savingPora}
+                onClick={async () => {
+                  setSavingPora(true);
+                  setActionError(null);
+                  try {
+                    const saved = await onUpdateMemorizedPora(poraInput);
+                    if (
+                      saved > 0 &&
+                      pendingTakrorAfterSetup &&
+                      !activeLog.takror
+                    ) {
+                      await onToggleAction(selectedDateKey, 'takror');
+                    }
+                    setShowTakrorModal(false);
+                    setSavedToast(
+                      saved > 0
+                        ? `Kunlik Qur'on takrori belgilandi: kuniga ${previewTakrorPlan.minDailyPages}–${previewTakrorPlan.maxDailyPages} bet.`
+                        : "Saqlandi — sizga kunlik takror shart emas."
+                    );
+                    window.setTimeout(() => setSavedToast(null), 4000);
+                  } catch (err) {
+                    setActionError(
+                      err instanceof Error
+                        ? err.message
+                        : "Ma'lumotni saqlashda xatolik yuz berdi."
+                    );
+                  } finally {
+                    setSavingPora(false);
+                  }
+                }}
+                className="flex-1 py-3 px-4 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] transition-colors cursor-pointer min-h-[44px] disabled:opacity-60"
+              >
+                {savingPora
+                  ? 'Saqlanmoqda...'
+                  : poraInput === 0
+                    ? 'Saqlash (shart emas)'
+                    : pendingTakrorAfterSetup
+                      ? 'Saqlash va belgilash'
+                      : 'Rejani saqlash'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTakrorModal(false)}
+                className="py-3 px-4 rounded-xl bg-slate-100 text-slate-800 text-sm font-medium hover:bg-slate-200 transition-colors cursor-pointer min-h-[44px]"
+              >
+                Bekor qilish
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

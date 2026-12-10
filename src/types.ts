@@ -12,7 +12,7 @@ export type MadhabType = 'hanafi' | 'shafi';
 
 export type PrayerKey = 'bomdod' | 'peshin' | 'asr' | 'shom' | 'xufton';
 
-export type DeedKey = 'quran' | 'zikr' | 'familyHelp' | 'sadaqa';
+export type DeedKey = 'quran' | 'takror' | 'zikr' | 'familyHelp' | 'sadaqa';
 
 export type ActionKey = PrayerKey | DeedKey;
 
@@ -23,6 +23,7 @@ export interface MemberProfile {
   familyRole: FamilyRole;
   city: string;
   madhab: MadhabType;
+  memorizedPora?: number;
   todayDate: string;
   todayPoints: number;
   todayCompletedCount: number;
@@ -43,6 +44,7 @@ export interface DailyPrayerLog {
   shom: boolean;
   xufton: boolean;
   quran: boolean;
+  takror?: boolean;
   zikr: boolean;
   familyHelp: boolean;
   sadaqa: boolean;

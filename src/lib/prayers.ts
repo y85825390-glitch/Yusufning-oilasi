@@ -46,7 +46,7 @@ export const PRAYER_POINTS: Record<PrayerKey, number> = {
 };
 
 export const DEED_ITEMS: {
-  key: DeedKey;
+  key: Exclude<DeedKey, 'takror'>;
   label: string;
   description: string;
   points: number;
@@ -77,6 +77,8 @@ export const DEED_ITEMS: {
   },
 ];
 
+export const TAKROR_POINTS = 15;
+
 export const ACTION_POINTS: Record<ActionKey, number> = {
   bomdod: 20,
   peshin: 20,
@@ -84,13 +86,57 @@ export const ACTION_POINTS: Record<ActionKey, number> = {
   shom: 20,
   xufton: 20,
   quran: 15,
+  takror: TAKROR_POINTS,
   zikr: 10,
   familyHelp: 15,
   sadaqa: 10,
 };
 
-export const MAX_DAILY_POINTS = 150;
-export const MAX_DAILY_ITEMS = 9;
+export const MAX_DAILY_POINTS = 165;
+export const MAX_DAILY_ITEMS = 10;
+
+export interface QuranTakrorPlan {
+  memorizedPora: number;
+  totalMemorizedPages: number;
+  required: boolean;
+  minDailyPages: number;
+  maxDailyPages: number;
+  summaryText: string;
+}
+
+export function calculateQuranTakrorPlan(memorizedPora: number): QuranTakrorPlan {
+  const safePora = Math.max(0, Math.min(30, Math.round(memorizedPora)));
+  if (safePora <= 0) {
+    return {
+      memorizedPora: 0,
+      totalMemorizedPages: 0,
+      required: false,
+      minDailyPages: 0,
+      maxDailyPages: 0,
+      summaryText:
+        "Siz hali yod olmagansiz — kunlik Qur'on takrori shart emas.",
+    };
+  }
+
+  const totalMemorizedPages = safePora * 20;
+  const tenthPages = Math.max(1, Math.round(totalMemorizedPages / 10));
+
+  const minDailyPages =
+    safePora <= 5 ? 1 : Math.max(2, Math.floor(tenthPages / 3));
+  const maxDailyPages =
+    safePora <= 5
+      ? Math.max(2, Math.ceil(safePora * 1.25))
+      : Math.max(minDailyPages + 1, tenthPages);
+
+  return {
+    memorizedPora: safePora,
+    totalMemorizedPages,
+    required: true,
+    minDailyPages,
+    maxDailyPages,
+    summaryText: `Demak, siz kuniga ${minDailyPages} bet, agar qurbingiz yetsa ${maxDailyPages} betgacha takror qilishingiz kerak ekan.`,
+  };
+}
 
 export function getTodayDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -248,6 +294,7 @@ export function createEmptyDailyLog(uid: string, dateKey: string): DailyPrayerLo
     shom: false,
     xufton: false,
     quran: false,
+    takror: false,
     zikr: false,
     familyHelp: false,
     sadaqa: false,
@@ -268,6 +315,7 @@ export function computeDailyStats(log: DailyPrayerLog): {
     'shom',
     'xufton',
     'quran',
+    'takror',
     'zikr',
     'familyHelp',
     'sadaqa',

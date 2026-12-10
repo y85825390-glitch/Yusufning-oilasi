@@ -38,6 +38,7 @@ import {
   registerMemberWithNameOnly,
   toggleDailyAction,
   updateMemberSettings,
+  updateMemorizedPora,
 } from './lib/memberService';
 import {
   calculatePrayerSchedule,
@@ -248,6 +249,15 @@ export default function App() {
     setMemberProfile((prev) =>
       prev ? { ...prev, ...result.updatedMemberFields } : prev
     );
+  };
+
+  const handleUpdateMemorizedPora = async (poraCount: number): Promise<number> => {
+    if (!memberProfile) return 0;
+    const saved = await updateMemorizedPora(memberProfile.uid, poraCount);
+    setMemberProfile((prev) =>
+      prev ? { ...prev, memorizedPora: saved } : prev
+    );
+    return saved;
   };
 
   return (
@@ -777,6 +787,7 @@ export default function App() {
                 onRequestNotificationPermission={requestPermission}
                 onSendTestNotification={sendTestNotification}
                 onToggleAction={handleToggleAction}
+                onUpdateMemorizedPora={handleUpdateMemorizedPora}
                 onUpdateProfile={handleUpdateProfile}
                 onSignOut={handleSignOut}
               />
