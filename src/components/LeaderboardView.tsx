@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, Crown, Medal, Search, Trophy, UserPlus } from 'lucide-react';
+import { Award, Crown, Medal, Search, Trash2, UserPlus } from 'lucide-react';
 import { getMotivationRank, getTodayDateKey } from '../lib/prayers';
 import type { MemberProfile } from '../types';
 
@@ -7,6 +7,8 @@ interface LeaderboardViewProps {
   members: MemberProfile[];
   loading: boolean;
   currentUid: string | null;
+  isAdmin: boolean;
+  onDeleteMember?: (targetUid: string) => Promise<void>;
   onSignInRequest: () => void;
 }
 
@@ -14,10 +16,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   members,
   loading,
   currentUid,
+  isAdmin,
+  onDeleteMember,
   onSignInRequest,
 }) => {
   const [sortMode, setSortMode] = useState<'total' | 'today'>('total');
   const [searchQuery, setSearchQuery] = useState('');
+  const [confirmDeleteUid, setConfirmDeleteUid] = useState<string | null>(null);
+  const [deletingUid, setDeletingUid] = useState<string | null>(null);
   const todayKey = getTodayDateKey();
 
   const sortedMembers = useMemo(() => {
@@ -57,6 +63,17 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   const topThree = sortedMembers.slice(0, 3);
 
+  const handleDelete = async (uid: string) => {
+    if (!onDeleteMember) return;
+    setDeletingUid(uid);
+    try {
+      await onDeleteMember(uid);
+      setConfirmDeleteUid(null);
+    } finally {
+      setDeletingUid(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {!currentUid && (
@@ -79,6 +96,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </button>
         </div>
       )}
+
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-slate-500">
@@ -164,7 +182,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       isFirst ? 'text-emerald-100/80' : 'text-slate-500'
                     }`}
                   >
-                    {rankTitle}
+                    {member.role === 'admin' ? `Admin · ${rankTitle}` : rankTitle}
                   </span>
                 </div>
 
@@ -238,7 +256,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               Hech qanday a'zo topilmadi.
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              Qidiruv so'zini tozalang yoki kunlik amallaringizni belgilab birinchi o'ringa chiqing.
+              Shaxsiy kabinetga ism sharifingizni kiritib birinchi o'ringa chiqing.
             </p>
           </div>
         ) : (
@@ -254,12 +272,17 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     Ketma-ket
                   </th>
                   <th className="py-3.5 px-4 sm:px-5 text-right">Jami ball</th>
+                  {isAdmin && (
+                    <th className="py-3.5 px-4 text-right">Boshqaruv</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filteredMembers.map((member) => {
                   const isMe = member.uid === currentUid;
                   const level = getMotivationRank(member.totalPoints).title;
+                  const canDelete =
+                    isAdmin && member.role !== 'admin' && member.uid !== currentUid;
 
                   return (
                     <tr
@@ -281,6 +304,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                               (Siz)
                             </span>
                           )}
+                          {member.role === 'admin' && (
+                            <span className="text-xs font-semibold text-[#B8860B]">
+                              {' '}· Admin
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-slate-500">
                           {member.familyRole} · {member.city}
@@ -293,7 +321,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         <div>+{member.effectiveTodayPoints}</div>
                         <div className="text-[11px] text-slate-500">
                           {member.effectiveTodayCount}/
-                          {member.memorizedPora && member.memorizedPora > 0 ? 10 : 9} amal
+                          {member.memorizedPora && member.memorizedPora > 0
+                            ? 10
+                            : 9}{' '}
+                          amal
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-600 hidden sm:table-cell">
@@ -302,6 +333,43 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <td className="py-3.5 px-4 sm:px-5 text-right font-mono tabular-nums font-bold text-[#043931]">
                         {member.totalPoints}
                       </td>
+                      {isAdmin && (
+                        <td className="py-3.5 px-4 text-right">
+                          {canDelete ? (
+                            confirmDeleteUid === member.uid ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={deletingUid === member.uid}
+                                  onClick={() => handleDelete(member.uid)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 cursor-pointer"
+                                >
+                                  {deletingUid === member.uid ? '...' : "O'chirish"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUid(null)}
+                                  className="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs cursor-pointer"
+                                >
+                                  Bekor
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteUid(member.uid)}
+                                aria-label={`${member.displayName}ni o'chirish`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                O'chirish
+                              </button>
+                            )
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

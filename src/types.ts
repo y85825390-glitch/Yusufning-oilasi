@@ -8,6 +8,8 @@ export type FamilyRole =
   | 'Qarindosh'
   | "A'zo";
 
+export type SiteRole = 'admin' | 'member';
+
 export type MadhabType = 'hanafi' | 'shafi';
 
 export type PrayerKey = 'bomdod' | 'peshin' | 'asr' | 'shom' | 'xufton';
@@ -18,7 +20,8 @@ export type ActionKey = PrayerKey | DeedKey;
 
 export interface MemberProfile {
   uid: string;
-  familyGroup: 'yusufning_oilasi';
+  familyGroup: 'yusufning_oilasi_v2' | 'deleted';
+  role: SiteRole;
   displayName: string;
   familyRole: FamilyRole;
   city: string;
@@ -31,6 +34,14 @@ export interface MemberProfile {
   totalPrayersCompleted: number;
   streakDays: number;
   notificationsEnabled: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface SiteConfig {
+  adminUid: string;
+  announcement: string;
+  defaultCity: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -26,9 +27,19 @@ import type {
   FamilyRole,
   MadhabType,
   MemberProfile,
+  SiteConfig,
+  SiteRole,
 } from '../types';
 
-const LOCAL_MEMBER_KEY = 'yusuf_oilasi_member_id';
+const LOCAL_MEMBER_KEY = 'yusuf_oilasi_v2_member_id';
+const LOCAL_ADMIN_SECRET_KEY = 'yusuf_oilasi_v2_admin_secret';
+
+// Clean up any legacy pre-reset storage key automatically
+try {
+  localStorage.removeItem('yusuf_oilasi_member_id');
+} catch {
+  // Ignore storage errors
+}
 
 export function getLocalMemberId(): string | null {
   try {
@@ -54,12 +65,48 @@ export function clearLocalMemberId(): void {
   }
 }
 
+export function getLocalAdminSecret(): string | null {
+  try {
+    return localStorage.getItem(LOCAL_ADMIN_SECRET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setLocalAdminSecret(secret: string): void {
+  try {
+    localStorage.setItem(LOCAL_ADMIN_SECRET_KEY, secret);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearLocalAdminSecret(): void {
+  try {
+    localStorage.removeItem(LOCAL_ADMIN_SECRET_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function generateMemberId(): string {
   const randomPart =
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID().replace(/-/g, '').slice(0, 20)
       : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   return `m_${randomPart}`;
+}
+
+function generateAdminSecret(): string {
+  const part1 =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now()}${Math.random().toString(36).slice(2)}`;
+  const part2 =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Math.random().toString(36).slice(2)}${Date.now()}`;
+  return `${part1}${part2}`.slice(0, 48);
 }
 
 export function sanitizeDisplayName(raw: string): string {
@@ -77,9 +124,21 @@ export async function fetchMemberProfile(uid: string): Promise<MemberProfile | n
   try {
     const snap = await getDoc(doc(db, 'members', uid));
     if (!snap.exists()) return null;
-    return snap.data() as MemberProfile;
+    const data = snap.data() as MemberProfile;
+    if (data.familyGroup !== FAMILY_GROUP_ID) return null;
+    return data;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchSiteConfig(): Promise<SiteConfig | null> {
+  try {
+    const snap = await getDoc(doc(db, 'system', 'adminConfig'));
+    if (!snap.exists()) return null;
+    return snap.data() as SiteConfig;
+  } catch {
+    return null;
   }
 }
 
@@ -96,9 +155,14 @@ export async function registerMemberWithNameOnly(params: {
   const uid = generateMemberId();
   const safeCity = sanitizeCity(params.city ?? 'Toshkent');
 
-  const memberPayload = {
+  // Check whether an admin already exists
+  const existingConfig = await fetchSiteConfig();
+  const shouldClaimAdmin = !existingConfig;
+
+  const buildProfilePayload = (role: SiteRole) => ({
     uid,
     familyGroup: FAMILY_GROUP_ID,
+    role,
     displayName: safeName,
     familyRole: "A'zo" as FamilyRole,
     city: safeCity,
@@ -113,15 +177,60 @@ export async function registerMemberWithNameOnly(params: {
     notificationsEnabled: true,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  };
+  });
+
+  if (shouldClaimAdmin) {
+    const adminSecret = generateAdminSecret();
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'members', uid), buildProfilePayload('admin'));
+      batch.set(doc(db, 'system', 'adminSecret'), {
+        adminUid: uid,
+        adminSecret,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'system', 'adminConfig'), {
+        adminUid: uid,
+        announcement: '',
+        defaultCity: safeCity,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+
+      setLocalMemberId(uid);
+      setLocalAdminSecret(adminSecret);
+
+      return {
+        uid,
+        familyGroup: FAMILY_GROUP_ID,
+        role: 'admin',
+        displayName: safeName,
+        familyRole: "A'zo",
+        city: safeCity,
+        madhab: 'hanafi',
+        memorizedPora: -1,
+        todayDate,
+        todayPoints: 0,
+        todayCompletedCount: 0,
+        totalPoints: 0,
+        totalPrayersCompleted: 0,
+        streakDays: 0,
+        notificationsEnabled: true,
+      };
+    } catch {
+      // Another user claimed admin simultaneously; fall through to regular member creation
+    }
+  }
 
   try {
-    await setDoc(doc(db, 'members', uid), memberPayload);
+    await setDoc(doc(db, 'members', uid), buildProfilePayload('member'));
     setLocalMemberId(uid);
 
     return {
       uid,
       familyGroup: FAMILY_GROUP_ID,
+      role: 'member',
       displayName: safeName,
       familyRole: "A'zo",
       city: safeCity,
@@ -137,6 +246,75 @@ export async function registerMemberWithNameOnly(params: {
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `members/${uid}`);
+  }
+}
+
+export async function adminUpdateSiteConfig(params: {
+  announcement: string;
+  defaultCity: string;
+}): Promise<void> {
+  const adminSecret = getLocalAdminSecret();
+  if (!adminSecret) {
+    throw new Error("Admin ruxsati topilmadi.");
+  }
+
+  const safeAnnouncement = params.announcement.trim().slice(0, 240);
+  const safeCity = sanitizeCity(params.defaultCity);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'system', 'adminGate'), {
+      adminAuthToken: adminSecret,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'system', 'adminConfig'), {
+      announcement: safeAnnouncement,
+      defaultCity: safeCity,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'system/adminConfig');
+  }
+}
+
+export async function adminDeleteMember(targetUid: string): Promise<void> {
+  const adminSecret = getLocalAdminSecret();
+  if (!adminSecret) {
+    throw new Error("Admin ruxsati topilmadi.");
+  }
+
+  try {
+    // 1. Atomically mark member deleted using adminGate
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'system', 'adminGate'), {
+      adminAuthToken: adminSecret,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'members', targetUid), {
+      familyGroup: 'deleted',
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    // 2. Delete member's dailyLogs if any
+    const logsSnap = await getDocs(
+      query(
+        collection(db, 'members', targetUid, 'dailyLogs'),
+        where('uid', '==', targetUid),
+        limit(50)
+      )
+    );
+    if (!logsSnap.empty) {
+      const delLogsBatch = writeBatch(db);
+      logsSnap.forEach((d) => delLogsBatch.delete(d.ref));
+      await delLogsBatch.commit();
+    }
+
+    // 3. Delete member document permanently
+    await deleteDoc(doc(db, 'members', targetUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `members/${targetUid}`);
   }
 }
 

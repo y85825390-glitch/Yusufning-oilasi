@@ -15,7 +15,12 @@
         "familyGroup": {
           "type": "string",
           "description": "Shared family workspace identifier.",
-          "enum": ["yusufning_oilasi"]
+          "enum": ["yusufning_oilasi_v2", "deleted"]
+        },
+        "role": {
+          "type": "string",
+          "description": "Site permission role: first entrant receives admin, subsequent entrants receive member.",
+          "enum": ["admin", "member"]
         },
         "displayName": {
           "type": "string",
@@ -88,6 +93,7 @@
       "required": [
         "uid",
         "familyGroup",
+        "role",
         "displayName",
         "familyRole",
         "city",
@@ -152,6 +158,50 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Public site configuration managed by the first-user admin.",
+      "type": "object",
+      "properties": {
+        "adminUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "announcement": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "defaultCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "announcement", "defaultCity", "createdAt", "updatedAt"]
+    },
+    "AdminSecret": {
+      "title": "AdminSecret",
+      "description": "Write-once private admin verification document (unreadable by clients).",
+      "type": "object",
+      "properties": {
+        "adminUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "adminSecret": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminSecret", "createdAt"]
     }
   },
   "firestore": {
@@ -162,6 +212,14 @@
     "/members/{memberId}/dailyLogs/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyPrayerLog" },
       "description": "Per-member daily prayer and deed completion logs keyed by YYYY-MM-DD."
+    },
+    "/system/adminConfig": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Public site settings controlled by the admin."
+    },
+    "/system/adminSecret": {
+      "schema": { "$ref": "#/entities/AdminSecret" },
+      "description": "Unreadable admin secret record used by security rules."
     }
   }
 }

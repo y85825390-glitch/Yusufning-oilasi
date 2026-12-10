@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   collection,
+  doc,
   limit,
   onSnapshot,
   orderBy,
@@ -16,6 +17,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  Megaphone,
   Send,
   Trophy,
   User as UserIcon,
@@ -31,9 +33,11 @@ import {
   OperationType,
 } from './lib/firebase';
 import {
+  adminDeleteMember,
+  adminUpdateSiteConfig,
   clearLocalMemberId,
   fetchDailyLogsForMember,
-  fetchMemberProfile,
+  getLocalAdminSecret,
   getLocalMemberId,
   registerMemberWithNameOnly,
   toggleDailyAction,
@@ -51,6 +55,7 @@ import type {
   FamilyRole,
   MadhabType,
   MemberProfile,
+  SiteConfig,
 } from './types';
 
 type ActiveTab = 'home' | 'prayers' | 'cabinet' | 'leaderboard';
@@ -69,6 +74,8 @@ export default function App() {
     []
   );
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
+  const [removedNotice, setRemovedNotice] = useState<string | null>(null);
 
   const [fullNameInput, setFullNameInput] = useState('');
   const [guestCity, setGuestCity] = useState('Toshkent');
@@ -86,7 +93,27 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, []);
 
-  // Load current member profile & daily logs when memberId exists
+  // Subscribe to site-wide admin config (announcement & default city)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'system', 'adminConfig'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as SiteConfig;
+          setSiteConfig(data);
+          setGuestCity((prev) => (prev === 'Toshkent' && data.defaultCity ? data.defaultCity : prev));
+        } else {
+          setSiteConfig(null);
+        }
+      },
+      () => {
+        // Ignore read error when config not initialized yet
+      }
+    );
+    return unsub;
+  }, []);
+
+  // Subscribe to current member profile in real-time (handles admin deletion immediately)
   useEffect(() => {
     if (!memberId) {
       setMemberProfile(null);
@@ -98,28 +125,46 @@ export default function App() {
     let cancelled = false;
     setProfileLoading(true);
 
-    Promise.all([
-      fetchMemberProfile(memberId),
-      fetchDailyLogsForMember(memberId).catch(() => ({})),
-    ])
-      .then(([profile, logs]) => {
+    fetchDailyLogsForMember(memberId)
+      .then((logs) => {
+        if (!cancelled) setDailyLogs(logs);
+      })
+      .catch(() => {
+        if (!cancelled) setDailyLogs({});
+      });
+
+    const unsub = onSnapshot(
+      doc(db, 'members', memberId),
+      (snap) => {
         if (cancelled) return;
-        if (!profile) {
+        if (!snap.exists()) {
           clearLocalMemberId();
           setMemberId(null);
           setMemberProfile(null);
           setDailyLogs({});
+          setRemovedNotice("Sizning profilingiz admin tomonidan o'chirildi.");
         } else {
-          setMemberProfile(profile);
-          setDailyLogs(logs);
+          const data = snap.data() as MemberProfile;
+          if (data.familyGroup !== FAMILY_GROUP_ID) {
+            clearLocalMemberId();
+            setMemberId(null);
+            setMemberProfile(null);
+            setDailyLogs({});
+            setRemovedNotice("Sizning profilingiz admin tomonidan o'chirildi.");
+          } else {
+            setMemberProfile(data);
+          }
         }
-      })
-      .finally(() => {
+        setProfileLoading(false);
+      },
+      () => {
         if (!cancelled) setProfileLoading(false);
-      });
+      }
+    );
 
     return () => {
       cancelled = true;
+      unsub();
     };
   }, [memberId]);
 
@@ -177,9 +222,14 @@ export default function App() {
     return idx >= 0 ? idx + 1 : null;
   }, [leaderboardMembers, memberProfile]);
 
+  const isAdmin = Boolean(
+    memberProfile && memberProfile.role === 'admin' && getLocalAdminSecret()
+  );
+
   const handleNameRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegisterError(null);
+    setRemovedNotice(null);
 
     const trimmed = fullNameInput.trim().replace(/\s+/g, ' ');
     if (trimmed.length < 2) {
@@ -194,7 +244,7 @@ export default function App() {
       }
       const created = await registerMemberWithNameOnly({
         displayName: trimmed,
-        city: guestCity,
+        city: siteConfig?.defaultCity ?? guestCity,
       });
       setMemberId(created.uid);
       setMemberProfile(created);
@@ -258,6 +308,17 @@ export default function App() {
       prev ? { ...prev, memorizedPora: saved } : prev
     );
     return saved;
+  };
+
+  const handleSaveSiteConfig = async (values: {
+    announcement: string;
+    defaultCity: string;
+  }) => {
+    await adminUpdateSiteConfig(values);
+  };
+
+  const handleDeleteMember = async (targetUid: string) => {
+    await adminDeleteMember(targetUid);
   };
 
   return (
@@ -347,6 +408,36 @@ export default function App() {
         </div>
       </header>
 
+      {/* Admin Announcement Banner (if set by Admin) */}
+      {siteConfig?.announcement && (
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+          <div className="bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl px-4 py-3 flex items-center gap-3 text-sm">
+            <Megaphone className="w-4 h-4 text-amber-700 shrink-0" />
+            <p className="font-medium">{siteConfig.announcement}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Notice if user was removed by Admin */}
+      {removedNotice && (
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+          <div
+            role="alert"
+            className="bg-red-50 border border-red-200 text-red-900 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-sm"
+          >
+            <p className="font-medium">{removedNotice}</p>
+            <button
+              type="button"
+              onClick={() => setRemovedNotice(null)}
+              className="p-1 text-red-700 hover:text-red-900 cursor-pointer"
+              aria-label="Yopish"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Live Prayer Time Alert Banner */}
       {activeAlert && (
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
@@ -396,7 +487,7 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Primary Entry Install Card (Play Market style) */}
+                {/* Primary Entry Install Card (hides after user installs) */}
                 <InstallAppAction variant="hero" />
 
                 {/* Secondary Action Row */}
@@ -730,7 +821,9 @@ export default function App() {
                     Shaxsiy kabinetga kirish
                   </h1>
                   <p className="text-sm text-slate-600 mt-1.5">
-                    Davom etish uchun faqat ism sharifingizni kiriting.
+                    {!siteConfig
+                      ? "Saytga birinchi bo'lib kirganingiz uchun sizga Admin boshqaruv huquqi beriladi."
+                      : "Davom etish uchun faqat ism sharifingizni kiriting."}
                   </p>
                 </div>
 
@@ -780,6 +873,9 @@ export default function App() {
                 now={now}
                 myRankPosition={myRankPosition}
                 totalMembersCount={leaderboardMembers.length}
+                isAdmin={isAdmin}
+                allMembers={leaderboardMembers}
+                siteConfig={siteConfig}
                 notificationPermission={notificationPermission}
                 notificationsSupported={notificationsSupported}
                 soundEnabled={soundEnabled}
@@ -789,6 +885,8 @@ export default function App() {
                 onToggleAction={handleToggleAction}
                 onUpdateMemorizedPora={handleUpdateMemorizedPora}
                 onUpdateProfile={handleUpdateProfile}
+                onSaveSiteConfig={handleSaveSiteConfig}
+                onDeleteMember={handleDeleteMember}
                 onSignOut={handleSignOut}
               />
             )}
@@ -800,6 +898,8 @@ export default function App() {
             members={leaderboardMembers}
             loading={leaderboardLoading}
             currentUid={memberProfile?.uid ?? null}
+            isAdmin={isAdmin}
+            onDeleteMember={handleDeleteMember}
             onSignInRequest={() => setActiveTab('cabinet')}
           />
         )}

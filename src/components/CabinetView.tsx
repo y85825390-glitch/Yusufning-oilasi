@@ -10,6 +10,7 @@ import {
   LogOut,
   Send,
   Settings,
+  Shield,
   Volume2,
   VolumeX,
   X,
@@ -31,7 +32,9 @@ import type {
   FamilyRole,
   MadhabType,
   MemberProfile,
+  SiteConfig,
 } from '../types';
+import { AdminPanelView } from './AdminPanelView';
 import { ProfileSetupForm } from './ProfileSetupForm';
 
 interface CabinetViewProps {
@@ -40,6 +43,9 @@ interface CabinetViewProps {
   now: Date;
   myRankPosition: number | null;
   totalMembersCount: number;
+  isAdmin: boolean;
+  allMembers: MemberProfile[];
+  siteConfig: SiteConfig | null;
   notificationPermission: NotificationPermission;
   notificationsSupported: boolean;
   soundEnabled: boolean;
@@ -55,6 +61,11 @@ interface CabinetViewProps {
     madhab: MadhabType;
     notificationsEnabled: boolean;
   }) => Promise<void>;
+  onSaveSiteConfig: (values: {
+    announcement: string;
+    defaultCity: string;
+  }) => Promise<void>;
+  onDeleteMember: (targetUid: string) => Promise<void>;
   onSignOut: () => Promise<void>;
 }
 
@@ -64,6 +75,9 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   now,
   myRankPosition,
   totalMembersCount,
+  isAdmin,
+  allMembers,
+  siteConfig,
   notificationPermission,
   notificationsSupported,
   soundEnabled,
@@ -73,11 +87,15 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   onToggleAction,
   onUpdateMemorizedPora,
   onUpdateProfile,
+  onSaveSiteConfig,
+  onDeleteMember,
   onSignOut,
 }) => {
   const todayKey = getTodayDateKey(now);
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
-  const [showSettings, setShowSettings] = useState(false);
+  const [cabinetMode, setCabinetMode] = useState<'tasks' | 'settings' | 'admin'>(
+    'tasks'
+  );
   const [showTakrorModal, setShowTakrorModal] = useState(false);
   const [poraInput, setPoraInput] = useState<number>(() =>
     typeof member.memorizedPora === 'number' && member.memorizedPora >= 0
@@ -158,7 +176,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
     notificationsEnabled: boolean;
   }) => {
     await onUpdateProfile(values);
-    setShowSettings(false);
+    setCabinetMode('tasks');
     setSavedToast("Shaxsiy ma'lumotlar yangilandi.");
     window.setTimeout(() => setSavedToast(null), 3000);
   };
@@ -169,20 +187,41 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-slate-500">
-            Shaxsiy kabinet · {member.familyRole} · {member.city}
+            Shaxsiy kabinet · {isAdmin ? 'Admin · ' : ''}
+            {member.familyRole} · {member.city}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
             Assalomu alaykum, {member.displayName}
           </h1>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() =>
+                setCabinetMode((prev) => (prev === 'admin' ? 'tasks' : 'admin'))
+              }
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-semibold transition-colors cursor-pointer min-h-[44px] whitespace-nowrap shrink-0 ${
+                cabinetMode === 'admin'
+                  ? 'bg-[#043931] border-[#043931] text-white'
+                  : 'border-[#043931]/30 bg-emerald-50/70 text-[#043931] hover:bg-emerald-100/70'
+              }`}
+            >
+              <Shield className="w-4 h-4" />
+              {cabinetMode === 'admin' ? 'Amallarga qaytish' : 'Admin paneli'}
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setShowSettings((prev) => !prev)}
+            onClick={() =>
+              setCabinetMode((prev) =>
+                prev === 'settings' ? 'tasks' : 'settings'
+              )
+            }
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-800 text-sm font-medium hover:bg-slate-50 transition-colors cursor-pointer min-h-[44px] whitespace-nowrap shrink-0"
           >
             <Settings className="w-4 h-4" />
-            {showSettings ? 'Amallarga qaytish' : 'Sozlamalar'}
+            {cabinetMode === 'settings' ? 'Amallarga qaytish' : 'Sozlamalar'}
           </button>
           <button
             type="button"
@@ -210,7 +249,15 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
         </div>
       )}
 
-      {showSettings ? (
+      {cabinetMode === 'admin' && isAdmin ? (
+        <AdminPanelView
+          currentAdminUid={member.uid}
+          members={allMembers}
+          siteConfig={siteConfig}
+          onSaveSiteConfig={onSaveSiteConfig}
+          onDeleteMember={onDeleteMember}
+        />
+      ) : cabinetMode === 'settings' ? (
         <ProfileSetupForm
           initialName={member.displayName}
           initialRole={member.familyRole}

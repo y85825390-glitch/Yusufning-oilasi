@@ -31,23 +31,35 @@ service cloud.firestore {
       return madhab is string && madhab in ['hanafi', 'shafi'];
     }
 
+    function isValidSiteRole(role) {
+      return role is string && role in ['admin', 'member'];
+    }
+
+    function isAdminBatchAuthorized() {
+      return exists(/databases/$(database)/documents/system/adminSecret)
+        && existsAfter(/databases/$(database)/documents/system/adminGate)
+        && getAfter(/databases/$(database)/documents/system/adminGate).data.updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/system/adminGate).data.adminAuthToken == get(/databases/$(database)/documents/system/adminSecret).data.adminSecret;
+    }
+
     // Validation Blueprints
     function isValidMemberProfile(data, memberId) {
       return data.keys().hasAll([
-          'uid', 'familyGroup', 'displayName', 'familyRole', 'city', 'madhab',
+          'uid', 'familyGroup', 'role', 'displayName', 'familyRole', 'city', 'madhab',
           'todayDate', 'todayPoints', 'todayCompletedCount',
           'totalPoints', 'totalPrayersCompleted', 'streakDays',
           'notificationsEnabled', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'uid', 'familyGroup', 'displayName', 'familyRole', 'city', 'madhab',
+          'uid', 'familyGroup', 'role', 'displayName', 'familyRole', 'city', 'madhab',
           'memorizedPora',
           'todayDate', 'todayPoints', 'todayCompletedCount',
           'totalPoints', 'totalPrayersCompleted', 'streakDays',
           'notificationsEnabled', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == memberId && isValidId(data.uid)
-        && data.familyGroup is string && data.familyGroup == 'yusufning_oilasi'
+        && data.familyGroup is string && data.familyGroup in ['yusufning_oilasi_v2', 'deleted']
+        && isValidSiteRole(data.role)
         && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
         && isValidFamilyRole(data.familyRole)
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 40
@@ -93,30 +105,106 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll(['adminUid', 'announcement', 'defaultCity', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['adminUid', 'announcement', 'defaultCity', 'createdAt', 'updatedAt'])
+        && isValidId(data.adminUid)
+        && data.announcement is string && data.announcement.size() <= 240
+        && data.defaultCity is string && data.defaultCity.size() >= 2 && data.defaultCity.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Write-once unreadable admin secret
+    match /system/adminSecret {
+      allow read: if false;
+      allow create: if !exists(/databases/$(database)/documents/system/adminSecret)
+        && incoming().keys().hasAll(['adminUid', 'adminSecret', 'createdAt'])
+        && incoming().keys().hasOnly(['adminUid', 'adminSecret', 'createdAt'])
+        && isValidId(incoming().adminUid)
+        && incoming().adminSecret is string
+        && incoming().adminSecret.size() >= 16
+        && incoming().adminSecret.size() <= 128
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/members/$(incoming().adminUid));
+      allow update, delete: if false;
+    }
+
+    // Unreadable atomic authorization gate for admin batch operations
+    match /system/adminGate {
+      allow read: if false;
+      allow create, update: if exists(/databases/$(database)/documents/system/adminSecret)
+        && incoming().keys().hasAll(['adminAuthToken', 'updatedAt'])
+        && incoming().keys().hasOnly(['adminAuthToken', 'updatedAt'])
+        && incoming().adminAuthToken is string
+        && incoming().adminAuthToken.size() >= 16
+        && incoming().adminAuthToken.size() <= 128
+        && incoming().adminAuthToken == get(/databases/$(database)/documents/system/adminSecret).data.adminSecret
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Public site config controlled by admin
+    match /system/adminConfig {
+      allow get: if true;
+      allow list: if false;
+      allow create: if !exists(/databases/$(database)/documents/system/adminConfig)
+        && isValidSiteConfig(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/system/adminSecret)
+        && getAfter(/databases/$(database)/documents/system/adminSecret).data.adminUid == incoming().adminUid;
+      allow update: if isValidSiteConfig(incoming())
+        && isAdminBatchAuthorized()
+        && incoming().adminUid == existing().adminUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'announcement', 'defaultCity', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
     // Family Profiles & Leaderboard (no PII stored)
     match /members/{memberId} {
-      allow get: if isValidId(memberId) && existing().familyGroup == 'yusufning_oilasi';
-      allow list: if existing().familyGroup == 'yusufning_oilasi';
+      allow get: if isValidId(memberId) && existing().familyGroup == 'yusufning_oilasi_v2';
+      allow list: if existing().familyGroup == 'yusufning_oilasi_v2';
 
       allow create: if isValidId(memberId)
         && isValidMemberProfile(incoming(), memberId)
+        && incoming().familyGroup == 'yusufning_oilasi_v2'
         && incoming().todayPoints == 0
         && incoming().todayCompletedCount == 0
         && incoming().totalPoints == 0
         && incoming().totalPrayersCompleted == 0
         && incoming().streakDays == 0
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          // First user ever becomes admin atomically with adminSecret & adminConfig
+          (
+            incoming().role == 'admin'
+            && !exists(/databases/$(database)/documents/system/adminSecret)
+            && existsAfter(/databases/$(database)/documents/system/adminSecret)
+            && getAfter(/databases/$(database)/documents/system/adminSecret).data.adminUid == memberId
+          ) ||
+          // All subsequent users must be regular members
+          (
+            incoming().role == 'member'
+            && exists(/databases/$(database)/documents/system/adminSecret)
+          )
+        );
 
       allow update: if isValidId(memberId)
         && isValidMemberProfile(incoming(), memberId)
         && incoming().uid == existing().uid
-        && incoming().familyGroup == existing().familyGroup
+        && incoming().role == existing().role
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
           (
-            incoming().diff(existing()).affectedKeys().hasOnly([
+            incoming().familyGroup == existing().familyGroup
+            && incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName', 'familyRole', 'city', 'madhab', 'memorizedPora', 'notificationsEnabled', 'updatedAt'
             ])
             && incoming().todayDate == existing().todayDate
@@ -127,7 +215,8 @@ service cloud.firestore {
             && incoming().streakDays == existing().streakDays
           ) ||
           (
-            incoming().diff(existing()).affectedKeys().hasOnly([
+            incoming().familyGroup == existing().familyGroup
+            && incoming().diff(existing()).affectedKeys().hasOnly([
               'todayDate', 'todayPoints', 'todayCompletedCount',
               'totalPoints', 'totalPrayersCompleted', 'streakDays', 'updatedAt'
             ])
@@ -139,10 +228,21 @@ service cloud.firestore {
             && incoming().totalPoints <= existing().totalPoints + 165
             && incoming().totalPrayersCompleted <= existing().totalPrayersCompleted + 5
             && incoming().streakDays <= existing().streakDays + 1
+          ) ||
+          // Admin removing a member (cannot delete admin self)
+          (
+            existing().role != 'admin'
+            && incoming().familyGroup == 'deleted'
+            && isAdminBatchAuthorized()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'familyGroup', 'updatedAt'
+            ])
           )
         );
 
-      allow delete: if false;
+      allow delete: if isValidId(memberId)
+        && existing().familyGroup == 'deleted'
+        && existing().role != 'admin';
 
       match /dailyLogs/{dateKey} {
         allow get: if isValidId(memberId)
@@ -175,7 +275,12 @@ service cloud.firestore {
             'dailyPoints', 'completedCount', 'updatedAt'
           ]);
 
-        allow delete: if false;
+        allow delete: if isValidId(memberId)
+          && isValidDateKey(dateKey)
+          && (
+            !exists(/databases/$(database)/documents/members/$(memberId))
+            || get(/databases/$(database)/documents/members/$(memberId)).data.familyGroup == 'deleted'
+          );
       }
     }
   }

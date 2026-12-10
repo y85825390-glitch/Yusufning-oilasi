@@ -10,7 +10,7 @@ import type {
   PrayerTimeEntry,
 } from '../types';
 
-export const FAMILY_GROUP_ID = 'yusufning_oilasi' as const;
+export const FAMILY_GROUP_ID = 'yusufning_oilasi_v2' as const;
 
 export const FAMILY_ROLES: FamilyRole[] = [
   'Ota',
