@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Public family leaderboard and prayer summary profile for a registered member of Yusufning Oilasi (contains no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the member.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyGroup": {
+          "type": "string",
+          "description": "Shared family workspace identifier.",
+          "enum": ["yusufning_oilasi"]
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name shown on the family leaderboard.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "familyRole": {
+          "type": "string",
+          "description": "Role within the family.",
+          "enum": ["Ota", "Ona", "Farzand", "Bobo / Buvi", "Qarindosh", "A'zo"]
+        },
+        "city": {
+          "type": "string",
+          "description": "Uzbekistan city used for local prayer time calculation.",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "madhab": {
+          "type": "string",
+          "description": "Asr calculation school.",
+          "enum": ["hanafi", "shafi"]
+        },
+        "todayDate": {
+          "type": "string",
+          "description": "Latest active date key in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "todayPoints": {
+          "type": "number",
+          "description": "Points earned on todayDate (0-150)."
+        },
+        "todayCompletedCount": {
+          "type": "number",
+          "description": "Number of daily deeds completed on todayDate (0-9)."
+        },
+        "totalPoints": {
+          "type": "number",
+          "description": "Cumulative motivation points earned across all days."
+        },
+        "totalPrayersCompleted": {
+          "type": "number",
+          "description": "Cumulative obligatory prayers completed."
+        },
+        "streakDays": {
+          "type": "number",
+          "description": "Consecutive active days streak."
+        },
+        "notificationsEnabled": {
+          "type": "boolean",
+          "description": "Whether the member enabled prayer time notifications."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "familyGroup",
+        "displayName",
+        "familyRole",
+        "city",
+        "madhab",
+        "todayDate",
+        "todayPoints",
+        "todayCompletedCount",
+        "totalPoints",
+        "totalPrayersCompleted",
+        "streakDays",
+        "notificationsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Strictly isolated PII document for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "DailyPrayerLog": {
+      "title": "DailyPrayerLog",
+      "description": "Daily checklist of 5 prayers and 4 extra good deeds for a specific member and date.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "bomdod": { "type": "boolean" },
+        "peshin": { "type": "boolean" },
+        "asr": { "type": "boolean" },
+        "shom": { "type": "boolean" },
+        "xufton": { "type": "boolean" },
+        "quran": { "type": "boolean" },
+        "zikr": { "type": "boolean" },
+        "familyHelp": { "type": "boolean" },
+        "sadaqa": { "type": "boolean" },
+        "dailyPoints": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "dateKey",
+        "bomdod",
+        "peshin",
+        "asr",
+        "shom",
+        "xufton",
+        "quran",
+        "zikr",
+        "familyHelp",
+        "sadaqa",
+        "dailyPoints",
+        "completedCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Public family profiles and leaderboard rankings (no PII)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII record containing user email."
+    },
+    "/members/{memberId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyPrayerLog" },
+      "description": "Per-member daily prayer and deed completion logs keyed by YYYY-MM-DD."
+    }
+  }
+}

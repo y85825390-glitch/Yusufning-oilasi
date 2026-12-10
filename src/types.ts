@@ -1,0 +1,68 @@
+import type { Timestamp } from 'firebase/firestore';
+
+export type FamilyRole =
+  | 'Ota'
+  | 'Ona'
+  | 'Farzand'
+  | 'Bobo / Buvi'
+  | 'Qarindosh'
+  | "A'zo";
+
+export type MadhabType = 'hanafi' | 'shafi';
+
+export type PrayerKey = 'bomdod' | 'peshin' | 'asr' | 'shom' | 'xufton';
+
+export type DeedKey = 'quran' | 'zikr' | 'familyHelp' | 'sadaqa';
+
+export type ActionKey = PrayerKey | DeedKey;
+
+export interface MemberProfile {
+  uid: string;
+  familyGroup: 'yusufning_oilasi';
+  displayName: string;
+  familyRole: FamilyRole;
+  city: string;
+  madhab: MadhabType;
+  todayDate: string;
+  todayPoints: number;
+  todayCompletedCount: number;
+  totalPoints: number;
+  totalPrayersCompleted: number;
+  streakDays: number;
+  notificationsEnabled: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface DailyPrayerLog {
+  uid: string;
+  dateKey: string;
+  bomdod: boolean;
+  peshin: boolean;
+  asr: boolean;
+  shom: boolean;
+  xufton: boolean;
+  quran: boolean;
+  zikr: boolean;
+  familyHelp: boolean;
+  sadaqa: boolean;
+  dailyPoints: number;
+  completedCount: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CityCoordinate {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface PrayerTimeEntry {
+  key: PrayerKey;
+  label: string;
+  arabicLabel: string;
+  timeFormatted: string;
+  date: Date;
+  points: number;
+}

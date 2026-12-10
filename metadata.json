@@ -1,0 +1,6 @@
+{
+  "name": "Yusufning Oilasi",
+  "description": "Yusufning Oilasi — o'rnatiladigan oilaviy namoz vaqtlari, kunlik amallar va reyting jadvali ilovasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
