@@ -1,10 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   collection,
   limit,
@@ -20,6 +14,7 @@ import {
   Clock,
   Home,
   LogIn,
+  LogOut,
   MapPin,
   Send,
   Trophy,
@@ -29,19 +24,18 @@ import {
 import { CabinetView } from './components/CabinetView';
 import { InstallAppAction, OfflineIndicator } from './components/InstallAppSection';
 import { LeaderboardView } from './components/LeaderboardView';
-import { ProfileSetupForm } from './components/ProfileSetupForm';
 import { usePrayerNotifications } from './hooks/usePrayerNotifications';
 import {
-  auth,
   db,
-  googleProvider,
   handleFirestoreError,
   OperationType,
 } from './lib/firebase';
 import {
+  clearLocalMemberId,
   fetchDailyLogsForMember,
   fetchMemberProfile,
-  registerMemberProfile,
+  getLocalMemberId,
+  registerMemberWithNameOnly,
   toggleDailyAction,
   updateMemberSettings,
 } from './lib/memberService';
@@ -62,21 +56,25 @@ type ActiveTab = 'home' | 'prayers' | 'cabinet' | 'leaderboard';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(() =>
+    getLocalMemberId()
+  );
   const [memberProfile, setMemberProfile] = useState<MemberProfile | null>(null);
-  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileLoading, setProfileLoading] = useState<boolean>(() =>
+    Boolean(getLocalMemberId())
+  );
   const [dailyLogs, setDailyLogs] = useState<Record<string, DailyPrayerLog>>({});
   const [leaderboardMembers, setLeaderboardMembers] = useState<MemberProfile[]>(
     []
   );
-  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
 
+  const [fullNameInput, setFullNameInput] = useState('');
   const [guestCity, setGuestCity] = useState('Toshkent');
   const [guestMadhab, setGuestMadhab] = useState<MadhabType>('hanafi');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [signingIn, setSigningIn] = useState(false);
+  const [registerError, setRegisterError] = useState<string | null>(null);
+  const [registering, setRegistering] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
   // Live 1-second clock for prayer countdowns
@@ -87,34 +85,33 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, []);
 
-  // Auth listener
+  // Load current member profile & daily logs when memberId exists
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
-      setAuthReady(true);
-      if (!firebaseUser) {
-        setMemberProfile(null);
-        setDailyLogs({});
-        setLeaderboardMembers([]);
-      }
-    });
-    return unsubscribe;
-  }, []);
+    if (!memberId) {
+      setMemberProfile(null);
+      setDailyLogs({});
+      setProfileLoading(false);
+      return;
+    }
 
-  // Load current member profile & daily logs when signed in
-  useEffect(() => {
-    if (!authReady || !user) return;
     let cancelled = false;
     setProfileLoading(true);
 
     Promise.all([
-      fetchMemberProfile(user.uid),
-      fetchDailyLogsForMember(user.uid).catch(() => ({})),
+      fetchMemberProfile(memberId),
+      fetchDailyLogsForMember(memberId).catch(() => ({})),
     ])
       .then(([profile, logs]) => {
         if (cancelled) return;
-        setMemberProfile(profile);
-        setDailyLogs(logs);
+        if (!profile) {
+          clearLocalMemberId();
+          setMemberId(null);
+          setMemberProfile(null);
+          setDailyLogs({});
+        } else {
+          setMemberProfile(profile);
+          setDailyLogs(logs);
+        }
       })
       .finally(() => {
         if (!cancelled) setProfileLoading(false);
@@ -123,12 +120,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user]);
+  }, [memberId]);
 
-  // Real-time family leaderboard listener (gated on authReady && user && memberProfile)
-  const uid = user?.uid ?? null;
+  // Real-time family leaderboard listener
   useEffect(() => {
-    if (!authReady || !uid) return;
     setLeaderboardLoading(true);
     const path = 'members';
     const q = query(
@@ -155,7 +150,7 @@ export default function App() {
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, []);
 
   const activeCity = memberProfile?.city ?? guestCity;
   const activeMadhab = memberProfile?.madhab ?? guestMadhab;
@@ -176,50 +171,51 @@ export default function App() {
   } = usePrayerNotifications(schedule.entries, notificationsEnabled, soundEnabled);
 
   const myRankPosition = useMemo(() => {
-    if (!uid || leaderboardMembers.length === 0) return null;
-    const idx = leaderboardMembers.findIndex((m) => m.uid === uid);
+    if (!memberProfile || leaderboardMembers.length === 0) return null;
+    const idx = leaderboardMembers.findIndex((m) => m.uid === memberProfile.uid);
     return idx >= 0 ? idx + 1 : null;
-  }, [leaderboardMembers, uid]);
+  }, [leaderboardMembers, memberProfile]);
 
-  const handleGoogleSignIn = async () => {
-    setAuthError(null);
-    setSigningIn(true);
+  const handleNameRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegisterError(null);
+
+    const trimmed = fullNameInput.trim().replace(/\s+/g, ' ');
+    if (trimmed.length < 2) {
+      setRegisterError("Iltimos, ism sharifingizni kamida 2 ta harf bilan kiriting.");
+      return;
+    }
+
+    setRegistering(true);
     try {
-      await signInWithPopup(auth, googleProvider);
-      setActiveTab('cabinet');
+      if (notificationsSupported && notificationPermission === 'default') {
+        void requestPermission().catch(() => undefined);
+      }
+      const created = await registerMemberWithNameOnly({
+        displayName: trimmed,
+        city: guestCity,
+      });
+      setMemberId(created.uid);
+      setMemberProfile(created);
+      setDailyLogs({});
+      setFullNameInput('');
     } catch (err) {
-      setAuthError(
+      setRegisterError(
         err instanceof Error
           ? err.message
-          : "Kirishda xatolik yuz berdi. Qaytadan urinib ko'ring."
+          : "Saqlashda xatolik yuz berdi. Qaytadan urinib ko'ring."
       );
     } finally {
-      setSigningIn(false);
+      setRegistering(false);
     }
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    clearLocalMemberId();
+    setMemberId(null);
+    setMemberProfile(null);
+    setDailyLogs({});
     setActiveTab('home');
-  };
-
-  const handleRegisterProfile = async (values: {
-    displayName: string;
-    familyRole: FamilyRole;
-    city: string;
-    madhab: MadhabType;
-    notificationsEnabled: boolean;
-  }) => {
-    if (!user) return;
-    if (values.notificationsEnabled && notificationsSupported && notificationPermission === 'default') {
-      await requestPermission();
-    }
-    const created = await registerMemberProfile({
-      uid: user.uid,
-      email: user.email || `${user.uid}@yusufning-oilasi.app`,
-      ...values,
-    });
-    setMemberProfile(created);
   };
 
   const handleUpdateProfile = async (values: {
@@ -229,8 +225,8 @@ export default function App() {
     madhab: MadhabType;
     notificationsEnabled: boolean;
   }) => {
-    if (!user || !memberProfile) return;
-    await updateMemberSettings(user.uid, values);
+    if (!memberProfile) return;
+    await updateMemberSettings(memberProfile.uid, values);
     setMemberProfile({
       ...memberProfile,
       ...values,
@@ -318,14 +314,14 @@ export default function App() {
 
           {/* Zone 3: Single Primary Action */}
           <div className="shrink-0">
-            {user ? (
+            {memberProfile ? (
               <button
                 type="button"
-                onClick={() => setActiveTab('cabinet')}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#043931] text-white text-xs sm:text-sm font-semibold hover:bg-[#064e43] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 text-xs sm:text-sm font-semibold hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
               >
-                <UserIcon className="w-4 h-4" />
-                {memberProfile ? memberProfile.displayName : 'Kabinet'}
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>Chiqish</span>
               </button>
             ) : (
               <button
@@ -386,7 +382,7 @@ export default function App() {
                     Yusufning Oilasi — birgalikda namoz va xayrli amallar sari
                   </h1>
                   <p className="text-base text-slate-600 mt-4 max-w-2xl leading-relaxed">
-                    Ilovani telefoningiz yoki noutbukingizga o'rnating, shaxsiy kabinetdan kunlik namozlaringizni belgilang, vaqti kirganda eslatma oling va oilaviy reyting jadvalida peshqadam bo'ling.
+                    Ilovani telefoningiz yoki noutbukingizga o'rnating, faqat ism sharifingizni kiritib shaxsiy kabinetga kiring, namoz vaqti kirganda eslatma oling va oilaviy reyting jadvalida peshqadam bo'ling.
                   </p>
                 </div>
 
@@ -400,7 +396,9 @@ export default function App() {
                     onClick={() => setActiveTab('cabinet')}
                     className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors cursor-pointer min-h-[48px]"
                   >
-                    {user ? 'Shaxsiy kabinetga o\'tish' : "Ro'yxatdan o'tish va kirish"}
+                    {memberProfile
+                      ? "Shaxsiy kabinetga o'tish"
+                      : "Ism sharif bilan kirish"}
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <button
@@ -516,10 +514,10 @@ export default function App() {
                   01
                 </p>
                 <h3 className="text-base font-bold text-slate-900 mt-2">
-                  Ilovani o'rnating va ro'yxatdan o'ting
+                  Ilovani o'rnating va ismingizni yozing
                 </h3>
                 <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
-                  Saytdagi yuklash tugmasi orqali ilovani telefoningizga yoki noutbukingizga o'rnatib, oila a'zosi sifatida profil oching.
+                  Saytdagi yuklash tugmasi orqali ilovani telefoningizga yoki noutbukingizga o'rnatib, faqat ism sharifingiz bilan kiring.
                 </p>
               </div>
               <div className="bg-white border border-slate-200 rounded-2xl p-6">
@@ -699,57 +697,72 @@ export default function App() {
 
         {activeTab === 'cabinet' && (
           <div>
-            {!authReady || profileLoading ? (
+            {profileLoading ? (
               <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center max-w-lg mx-auto">
                 <div className="w-10 h-10 border-2 border-[#043931] border-t-transparent rounded-full animate-spin mx-auto" />
                 <p className="text-sm text-slate-600 mt-4">
                   Shaxsiy kabinet yuklanmoqda...
                 </p>
               </div>
-            ) : !user ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-10 max-w-lg mx-auto text-center">
-                <img
-                  src="/pwa-192x192.png"
-                  alt="Yusufning Oilasi"
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-16 rounded-2xl mx-auto mb-5 border border-slate-200 bg-[#043931]"
-                />
-                <h1 className="text-2xl font-bold text-slate-900">
-                  Shaxsiy kabinetga kirish
-                </h1>
-                <p className="text-sm text-slate-600 mt-2">
-                  Yusufning Oilasi a'zosi sifatida ro'yxatdan o'tish, kunlik namozlarni saqlash va reyting jadvaliga qo'shilish uchun Google hisobingiz bilan kiring.
-                </p>
+            ) : !memberProfile ? (
+              <form
+                onSubmit={handleNameRegister}
+                className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 max-w-md mx-auto"
+              >
+                <div className="text-center mb-6">
+                  <img
+                    src="/pwa-192x192.png"
+                    alt="Yusufning Oilasi"
+                    referrerPolicy="no-referrer"
+                    className="w-16 h-16 rounded-2xl mx-auto mb-4 border border-slate-200 bg-[#043931]"
+                  />
+                  <h1 className="text-2xl font-bold text-slate-900">
+                    Shaxsiy kabinetga kirish
+                  </h1>
+                  <p className="text-sm text-slate-600 mt-1.5">
+                    Davom etish uchun faqat ism sharifingizni kiriting.
+                  </p>
+                </div>
 
-                {authError && (
+                {registerError && (
                   <div
                     role="alert"
-                    className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 text-left"
+                    className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800"
                   >
-                    {authError}
+                    {registerError}
                   </div>
                 )}
 
+                <div>
+                  <label
+                    htmlFor="quick-full-name"
+                    className="block text-sm font-medium text-slate-800 mb-1.5"
+                  >
+                    Ism sharifingiz
+                  </label>
+                  <input
+                    id="quick-full-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={60}
+                    autoFocus
+                    value={fullNameInput}
+                    onChange={(e) => setFullNameInput(e.target.value)}
+                    placeholder="Masalan: Yusufbek Karimov"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-[#043931]/25 focus:border-[#043931] min-h-[48px]"
+                  />
+                </div>
+
                 <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  disabled={signingIn}
-                  className="mt-6 w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] active:scale-[0.98] transition-all cursor-pointer min-h-[48px] disabled:opacity-60"
+                  type="submit"
+                  disabled={registering}
+                  className="mt-5 w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] active:scale-[0.98] transition-all cursor-pointer min-h-[48px] disabled:opacity-60"
                 >
-                  <LogIn className="w-4 h-4" />
-                  {signingIn
-                    ? 'Kirilmoqda...'
-                    : "Google orqali ro'yxatdan o'tish / kirish"}
+                  <ArrowRight className="w-4 h-4" />
+                  {registering ? 'Kirilmoqda...' : 'Kabinetga kirish'}
                 </button>
-              </div>
-            ) : !memberProfile ? (
-              <ProfileSetupForm
-                initialName={user.displayName || ''}
-                title="Ro'yxatdan o'tishni yakunlang"
-                subtitle="Oilaviy reyting jadvalida ko'rinadigan ismingizni va mahalliy namoz vaqtlari uchun shaharingizni tanlang."
-                submitLabel="Kabinetni ochish"
-                onSubmit={handleRegisterProfile}
-              />
+              </form>
             ) : (
               <CabinetView
                 member={memberProfile}
@@ -775,7 +788,7 @@ export default function App() {
           <LeaderboardView
             members={leaderboardMembers}
             loading={leaderboardLoading}
-            currentUid={uid}
+            currentUid={memberProfile?.uid ?? null}
             onSignInRequest={() => setActiveTab('cabinet')}
           />
         )}

@@ -2,12 +2,12 @@
   "entities": {
     "MemberProfile": {
       "title": "MemberProfile",
-      "description": "Public family leaderboard and prayer summary profile for a registered member of Yusufning Oilasi (contains no PII).",
+      "description": "Public family leaderboard and prayer summary profile for a member of Yusufning Oilasi (contains no PII).",
       "type": "object",
       "properties": {
         "uid": {
           "type": "string",
-          "description": "Firebase Auth UID of the member.",
+          "description": "Generated member identifier.",
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
@@ -19,7 +19,7 @@
         },
         "displayName": {
           "type": "string",
-          "description": "Member display name shown on the family leaderboard.",
+          "description": "Member full name shown on the family leaderboard.",
           "minLength": 2,
           "maxLength": 60
         },
@@ -99,34 +99,6 @@
         "updatedAt"
       ]
     },
-    "UserPrivateInfo": {
-      "title": "UserPrivateInfo",
-      "description": "Strictly isolated PII document for an authenticated user.",
-      "type": "object",
-      "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "minLength": 3,
-          "maxLength": 120
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
-      },
-      "required": ["uid", "email", "createdAt", "updatedAt"]
-    },
     "DailyPrayerLog": {
       "title": "DailyPrayerLog",
       "description": "Daily checklist of 5 prayers and 4 extra good deeds for a specific member and date.",
@@ -181,10 +153,6 @@
     "/members/{memberId}": {
       "schema": { "$ref": "#/entities/MemberProfile" },
       "description": "Public family profiles and leaderboard rankings (no PII)."
-    },
-    "/users/{userId}/private/{docId}": {
-      "schema": { "$ref": "#/entities/UserPrivateInfo" },
-      "description": "Owner-only PII record containing user email."
     },
     "/members/{memberId}/dailyLogs/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyPrayerLog" },

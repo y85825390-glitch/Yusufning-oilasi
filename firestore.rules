@@ -15,18 +15,6 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -57,7 +45,7 @@ service cloud.firestore {
           'totalPoints', 'totalPrayersCompleted', 'streakDays',
           'notificationsEnabled', 'createdAt', 'updatedAt'
         ])
-        && data.uid is string && data.uid == request.auth.uid && data.uid == memberId && isValidId(data.uid)
+        && data.uid is string && data.uid == memberId && isValidId(data.uid)
         && data.familyGroup is string && data.familyGroup == 'yusufning_oilasi'
         && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
         && isValidFamilyRole(data.familyRole)
@@ -74,15 +62,6 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidUserPrivateInfo(data, userId) {
-      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
-        && data.uid is string && data.uid == request.auth.uid && data.uid == userId && isValidId(data.uid)
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
     function isValidDailyPrayerLog(data, memberId, dateKey) {
       return data.keys().hasAll([
           'uid', 'dateKey', 'bomdod', 'peshin', 'asr', 'shom', 'xufton',
@@ -94,7 +73,7 @@ service cloud.firestore {
           'quran', 'zikr', 'familyHelp', 'sadaqa',
           'dailyPoints', 'completedCount', 'createdAt', 'updatedAt'
         ])
-        && data.uid is string && data.uid == request.auth.uid && data.uid == memberId && isValidId(data.uid)
+        && data.uid is string && data.uid == memberId && isValidId(data.uid)
         && isValidDateKey(data.dateKey) && data.dateKey == dateKey
         && data.bomdod is bool
         && data.peshin is bool
@@ -111,14 +90,12 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Collection 1: Public Family Leaderboard Profiles (NO PII)
+    // Family Profiles & Leaderboard (no PII stored)
     match /members/{memberId} {
-      allow get: if isSignedIn() && isValidId(memberId) && existing().familyGroup == 'yusufning_oilasi';
-      allow list: if isSignedIn() && existing().familyGroup == 'yusufning_oilasi';
+      allow get: if isValidId(memberId) && existing().familyGroup == 'yusufning_oilasi';
+      allow list: if existing().familyGroup == 'yusufning_oilasi';
 
-      allow create: if isVerifiedUser()
-        && isOwner(memberId)
-        && isValidId(memberId)
+      allow create: if isValidId(memberId)
         && isValidMemberProfile(incoming(), memberId)
         && incoming().todayPoints == 0
         && incoming().todayCompletedCount == 0
@@ -128,9 +105,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser()
-        && isOwner(memberId)
-        && isValidId(memberId)
+      allow update: if isValidId(memberId)
         && isValidMemberProfile(incoming(), memberId)
         && incoming().uid == existing().uid
         && incoming().familyGroup == existing().familyGroup
@@ -164,33 +139,26 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isVerifiedUser() && isOwner(memberId) && isValidId(memberId);
+      allow delete: if false;
 
-      // Subcollection: Daily Prayer & Deed Logs
       match /dailyLogs/{dateKey} {
-        allow get: if isOwner(memberId)
-          && isValidId(memberId)
+        allow get: if isValidId(memberId)
           && isValidDateKey(dateKey)
           && exists(/databases/$(database)/documents/members/$(memberId))
-          && existing().uid == request.auth.uid;
+          && existing().uid == memberId;
 
-        allow list: if isOwner(memberId)
-          && isValidId(memberId)
+        allow list: if isValidId(memberId)
           && exists(/databases/$(database)/documents/members/$(memberId))
-          && existing().uid == request.auth.uid;
+          && existing().uid == memberId;
 
-        allow create: if isVerifiedUser()
-          && isOwner(memberId)
-          && isValidId(memberId)
+        allow create: if isValidId(memberId)
           && isValidDateKey(dateKey)
           && isValidDailyPrayerLog(incoming(), memberId, dateKey)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && existsAfter(/databases/$(database)/documents/members/$(memberId));
 
-        allow update: if isVerifiedUser()
-          && isOwner(memberId)
-          && isValidId(memberId)
+        allow update: if isValidId(memberId)
           && isValidDateKey(dateKey)
           && isValidDailyPrayerLog(incoming(), memberId, dateKey)
           && exists(/databases/$(database)/documents/members/$(memberId))
@@ -204,40 +172,8 @@ service cloud.firestore {
             'dailyPoints', 'completedCount', 'updatedAt'
           ]);
 
-        allow delete: if isVerifiedUser()
-          && isOwner(memberId)
-          && isValidId(memberId)
-          && isValidDateKey(dateKey)
-          && exists(/databases/$(database)/documents/members/$(memberId));
+        allow delete: if false;
       }
-    }
-
-    // Collection 2: Strictly Isolated User PII
-    match /users/{userId}/private/{docId} {
-      allow get: if isOwner(userId) && isValidId(userId) && isValidId(docId) && existing().uid == request.auth.uid;
-      allow list: if isOwner(userId) && isValidId(userId) && existing().uid == request.auth.uid;
-
-      allow create: if isVerifiedUser()
-        && isOwner(userId)
-        && isValidId(userId)
-        && isValidId(docId)
-        && docId == 'info'
-        && isValidUserPrivateInfo(incoming(), userId)
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-
-      allow update: if isVerifiedUser()
-        && isOwner(userId)
-        && isValidId(userId)
-        && isValidId(docId)
-        && docId == 'info'
-        && isValidUserPrivateInfo(incoming(), userId)
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
-
-      allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(userId) && isValidId(docId);
     }
   }
 }

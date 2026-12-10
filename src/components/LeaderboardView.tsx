@@ -57,32 +57,28 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   const topThree = sortedMembers.slice(0, 3);
 
-  if (!currentUid) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-10 text-center max-w-2xl mx-auto">
-        <div className="w-14 h-14 rounded-2xl bg-[#043931]/10 text-[#043931] flex items-center justify-center mx-auto mb-4">
-          <Trophy className="w-7 h-7" />
-        </div>
-        <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
-          Yusufning Oilasi — Reyting Jadvali
-        </h2>
-        <p className="text-sm text-slate-600 mt-2 max-w-md mx-auto">
-          Oila a'zolarining kunlik namozlari va amallari bo'yicha jonli o'rinlarni ko'rish hamda musobaqada qatnashish uchun tizimga kiring.
-        </p>
-        <button
-          type="button"
-          onClick={onSignInRequest}
-          className="mt-6 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] transition-colors cursor-pointer min-h-[48px]"
-        >
-          <UserPlus className="w-4 h-4" />
-          Ro'yxatdan o'tish va qo'shilish
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
+      {!currentUid && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-bold text-slate-900">
+              Reyting jadvaliga qo'shiling
+            </p>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Natijalaringiz jadvalda ko'rinishi uchun shaxsiy kabinetga ism sharifingizni kiriting.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSignInRequest}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#043931] text-white text-xs font-semibold hover:bg-[#064e43] transition-colors cursor-pointer min-h-[44px] whitespace-nowrap shrink-0"
+          >
+            <UserPlus className="w-4 h-4" />
+            Ism sharif kiritish
+          </button>
+        </div>
+      )}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-slate-500">

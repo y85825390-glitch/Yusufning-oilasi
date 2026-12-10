@@ -7,9 +7,10 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
+  updateDoc,
   where,
   writeBatch,
-  updateDoc,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -26,6 +27,40 @@ import type {
   MadhabType,
   MemberProfile,
 } from '../types';
+
+const LOCAL_MEMBER_KEY = 'yusuf_oilasi_member_id';
+
+export function getLocalMemberId(): string | null {
+  try {
+    return localStorage.getItem(LOCAL_MEMBER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setLocalMemberId(memberId: string): void {
+  try {
+    localStorage.setItem(LOCAL_MEMBER_KEY, memberId);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearLocalMemberId(): void {
+  try {
+    localStorage.removeItem(LOCAL_MEMBER_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function generateMemberId(): string {
+  const randomPart =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 20)
+      : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  return `m_${randomPart}`;
+}
 
 export function sanitizeDisplayName(raw: string): string {
   const cleaned = raw.trim().replace(/\s+/g, ' ');
@@ -48,72 +83,58 @@ export async function fetchMemberProfile(uid: string): Promise<MemberProfile | n
   }
 }
 
-export async function registerMemberProfile(params: {
-  uid: string;
-  email: string;
+export async function registerMemberWithNameOnly(params: {
   displayName: string;
-  familyRole: FamilyRole;
-  city: string;
-  madhab: MadhabType;
-  notificationsEnabled: boolean;
+  city?: string;
 }): Promise<MemberProfile> {
   const todayDate = getTodayDateKey();
   const safeName = sanitizeDisplayName(params.displayName);
   if (safeName.length < 2) {
-    throw new Error("Ism kamida 2 ta harfdan iborat bo'lishi kerak.");
+    throw new Error("Ism sharif kamida 2 ta harfdan iborat bo'lishi kerak.");
   }
 
-  const safeCity = sanitizeCity(params.city);
-  const safeEmail = params.email.trim().slice(0, 120);
+  const uid = generateMemberId();
+  const safeCity = sanitizeCity(params.city ?? 'Toshkent');
 
   const memberPayload = {
-    uid: params.uid,
+    uid,
     familyGroup: FAMILY_GROUP_ID,
     displayName: safeName,
-    familyRole: params.familyRole,
+    familyRole: "A'zo" as FamilyRole,
     city: safeCity,
-    madhab: params.madhab,
+    madhab: 'hanafi' as MadhabType,
     todayDate,
     todayPoints: 0,
     todayCompletedCount: 0,
     totalPoints: 0,
     totalPrayersCompleted: 0,
     streakDays: 0,
-    notificationsEnabled: params.notificationsEnabled,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-
-  const privatePayload = {
-    uid: params.uid,
-    email: safeEmail,
+    notificationsEnabled: true,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
 
   try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'members', params.uid), memberPayload);
-    batch.set(doc(db, 'users', params.uid, 'private', 'info'), privatePayload);
-    await batch.commit();
+    await setDoc(doc(db, 'members', uid), memberPayload);
+    setLocalMemberId(uid);
 
     return {
-      uid: params.uid,
+      uid,
       familyGroup: FAMILY_GROUP_ID,
       displayName: safeName,
-      familyRole: params.familyRole,
+      familyRole: "A'zo",
       city: safeCity,
-      madhab: params.madhab,
+      madhab: 'hanafi',
       todayDate,
       todayPoints: 0,
       todayCompletedCount: 0,
       totalPoints: 0,
       totalPrayersCompleted: 0,
       streakDays: 0,
-      notificationsEnabled: params.notificationsEnabled,
+      notificationsEnabled: true,
     };
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `members/${params.uid}`);
+    handleFirestoreError(error, OperationType.CREATE, `members/${uid}`);
   }
 }
 
@@ -129,7 +150,7 @@ export async function updateMemberSettings(
 ): Promise<void> {
   const safeName = sanitizeDisplayName(updates.displayName);
   if (safeName.length < 2) {
-    throw new Error("Ism kamida 2 ta harfdan iborat bo'lishi kerak.");
+    throw new Error("Ism sharif kamida 2 ta harfdan iborat bo'lishi kerak.");
   }
   const safeCity = sanitizeCity(updates.city);
   const path = `members/${uid}`;
