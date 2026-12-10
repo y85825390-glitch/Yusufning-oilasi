@@ -39,6 +39,7 @@ import {
   fetchDailyLogsForMember,
   getLocalAdminSecret,
   getLocalMemberId,
+  recordDailyTakrorOutcome,
   registerMemberWithNameOnly,
   toggleDailyAction,
   updateMemberSettings,
@@ -308,6 +309,28 @@ export default function App() {
       prev ? { ...prev, memorizedPora: saved } : prev
     );
     return saved;
+  };
+
+  const handleRecordTakrorOutcome = async (
+    dateKey: string,
+    status: 'done' | 'missed',
+    missedReason?: string
+  ) => {
+    if (!memberProfile) return;
+    const result = await recordDailyTakrorOutcome({
+      member: memberProfile,
+      currentLog: dailyLogs[dateKey],
+      dateKey,
+      status,
+      missedReason,
+    });
+    setDailyLogs((prev) => ({
+      ...prev,
+      [dateKey]: result.updatedLog,
+    }));
+    setMemberProfile((prev) =>
+      prev ? { ...prev, ...result.updatedMemberFields } : prev
+    );
   };
 
   const handleSaveSiteConfig = async (values: {
@@ -883,6 +906,7 @@ export default function App() {
                 onRequestNotificationPermission={requestPermission}
                 onSendTestNotification={sendTestNotification}
                 onToggleAction={handleToggleAction}
+                onRecordTakrorOutcome={handleRecordTakrorOutcome}
                 onUpdateMemorizedPora={handleUpdateMemorizedPora}
                 onUpdateProfile={handleUpdateProfile}
                 onSaveSiteConfig={handleSaveSiteConfig}

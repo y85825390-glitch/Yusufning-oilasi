@@ -84,7 +84,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'dateKey', 'bomdod', 'peshin', 'asr', 'shom', 'xufton',
-          'quran', 'takror', 'zikr', 'familyHelp', 'sadaqa',
+          'quran', 'takror', 'takrorStatus', 'takrorMissedReason', 'zikr', 'familyHelp', 'sadaqa',
           'dailyPoints', 'completedCount', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == memberId && isValidId(data.uid)
@@ -96,6 +96,10 @@ service cloud.firestore {
         && data.xufton is bool
         && data.quran is bool
         && (!('takror' in data) || data.takror is bool)
+        && (!('takrorStatus' in data) || (data.takrorStatus is string && data.takrorStatus in ['pending', 'done', 'missed']))
+        && (!('takrorMissedReason' in data) || (data.takrorMissedReason is string && data.takrorMissedReason.size() <= 240))
+        && (!('takrorStatus' in data) || data.takrorStatus != 'done' || data.takror == true)
+        && (!('takrorStatus' in data) || data.takrorStatus != 'missed' || (data.takror == false && ('takrorMissedReason' in data) && data.takrorMissedReason is string && data.takrorMissedReason.size() >= 3))
         && data.zikr is bool
         && data.familyHelp is bool
         && data.sadaqa is bool
@@ -271,7 +275,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'bomdod', 'peshin', 'asr', 'shom', 'xufton',
-            'quran', 'takror', 'zikr', 'familyHelp', 'sadaqa',
+            'quran', 'takror', 'takrorStatus', 'takrorMissedReason', 'zikr', 'familyHelp', 'sadaqa',
             'dailyPoints', 'completedCount', 'updatedAt'
           ]);
 

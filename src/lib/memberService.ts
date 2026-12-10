@@ -407,6 +407,12 @@ export async function toggleDailyAction(params: {
   const nextLog: DailyPrayerLog = {
     ...baseLog,
     [actionKey]: nextValue,
+    ...(actionKey === 'takror'
+      ? {
+          takrorStatus: nextValue ? ('done' as const) : ('pending' as const),
+          takrorMissedReason: '',
+        }
+      : {}),
   };
   const nextStats = computeDailyStats(nextLog);
   nextLog.dailyPoints = nextStats.dailyPoints;
@@ -456,6 +462,12 @@ export async function toggleDailyAction(params: {
     if (currentLog) {
       batch.update(logRef, {
         [actionKey]: nextValue,
+        ...(actionKey === 'takror'
+          ? {
+              takrorStatus: nextLog.takrorStatus,
+              takrorMissedReason: '',
+            }
+          : {}),
         dailyPoints: nextStats.dailyPoints,
         completedCount: nextStats.completedCount,
         updatedAt: serverTimestamp(),
@@ -471,6 +483,8 @@ export async function toggleDailyAction(params: {
         xufton: nextLog.xufton,
         quran: nextLog.quran,
         takror: Boolean(nextLog.takror),
+        takrorStatus: nextLog.takrorStatus ?? (nextLog.takror ? 'done' : 'pending'),
+        takrorMissedReason: nextLog.takrorMissedReason ?? '',
         zikr: nextLog.zikr,
         familyHelp: nextLog.familyHelp,
         sadaqa: nextLog.sadaqa,
@@ -487,6 +501,137 @@ export async function toggleDailyAction(params: {
       todayCompletedCount: nextTodayCount,
       totalPoints: newTotalPoints,
       totalPrayersCompleted: newTotalPrayers,
+      streakDays: nextStreak,
+    };
+
+    batch.update(memberRef, {
+      ...updatedMemberFields,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return {
+      updatedLog: nextLog,
+      updatedMemberFields,
+    };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `members/${member.uid}/dailyLogs/${dateKey}`
+    );
+  }
+}
+
+export async function recordDailyTakrorOutcome(params: {
+  member: MemberProfile;
+  currentLog: DailyPrayerLog | undefined;
+  dateKey: string;
+  status: 'done' | 'missed';
+  missedReason?: string;
+}): Promise<{
+  updatedLog: DailyPrayerLog;
+  updatedMemberFields: Partial<MemberProfile>;
+}> {
+  const { member, currentLog, dateKey, status, missedReason } = params;
+  const cleanReason = (missedReason ?? '').trim().replace(/\s+/g, ' ').slice(0, 240);
+
+  if (status === 'missed' && cleanReason.length < 3) {
+    throw new Error(
+      "Takror qilmaganingiz sababini kamida 3 ta harf bilan yozing."
+    );
+  }
+
+  const baseLog = currentLog
+    ? { ...currentLog }
+    : createEmptyDailyLog(member.uid, dateKey);
+
+  const prevStats = computeDailyStats(baseLog);
+  const nextTakror = status === 'done';
+  const nextReason = status === 'missed' ? cleanReason : '';
+
+  const nextLog: DailyPrayerLog = {
+    ...baseLog,
+    takror: nextTakror,
+    takrorStatus: status,
+    takrorMissedReason: nextReason,
+  };
+
+  const nextStats = computeDailyStats(nextLog);
+  nextLog.dailyPoints = nextStats.dailyPoints;
+  nextLog.completedCount = nextStats.completedCount;
+
+  const deltaPoints = nextStats.dailyPoints - prevStats.dailyPoints;
+  const todayKey = getTodayDateKey();
+  const isSelectedToday = dateKey === todayKey;
+
+  const newTotalPoints = Math.max(
+    0,
+    Math.min(1000000, member.totalPoints + deltaPoints)
+  );
+  const nextTodayPoints = isSelectedToday
+    ? nextStats.dailyPoints
+    : member.todayDate === todayKey
+      ? member.todayPoints
+      : 0;
+  const nextTodayCount = isSelectedToday
+    ? nextStats.completedCount
+    : member.todayDate === todayKey
+      ? member.todayCompletedCount
+      : 0;
+
+  let nextStreak = member.streakDays;
+  if (isSelectedToday) {
+    if (prevStats.completedCount === 0 && nextStats.completedCount > 0) {
+      nextStreak = Math.min(3650, member.streakDays + 1);
+    } else if (prevStats.completedCount > 0 && nextStats.completedCount === 0) {
+      nextStreak = Math.max(0, member.streakDays - 1);
+    }
+  }
+
+  const logRef = doc(db, 'members', member.uid, 'dailyLogs', dateKey);
+  const memberRef = doc(db, 'members', member.uid);
+
+  try {
+    const batch = writeBatch(db);
+    if (currentLog) {
+      batch.update(logRef, {
+        takror: nextTakror,
+        takrorStatus: status,
+        takrorMissedReason: nextReason,
+        dailyPoints: nextStats.dailyPoints,
+        completedCount: nextStats.completedCount,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(logRef, {
+        uid: member.uid,
+        dateKey,
+        bomdod: nextLog.bomdod,
+        peshin: nextLog.peshin,
+        asr: nextLog.asr,
+        shom: nextLog.shom,
+        xufton: nextLog.xufton,
+        quran: nextLog.quran,
+        takror: nextTakror,
+        takrorStatus: status,
+        takrorMissedReason: nextReason,
+        zikr: nextLog.zikr,
+        familyHelp: nextLog.familyHelp,
+        sadaqa: nextLog.sadaqa,
+        dailyPoints: nextStats.dailyPoints,
+        completedCount: nextStats.completedCount,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const updatedMemberFields = {
+      todayDate: todayKey,
+      todayPoints: nextTodayPoints,
+      todayCompletedCount: nextTodayCount,
+      totalPoints: newTotalPoints,
+      totalPrayersCompleted: member.totalPrayersCompleted,
       streakDays: nextStreak,
     };
 

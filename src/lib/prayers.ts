@@ -295,6 +295,8 @@ export function createEmptyDailyLog(uid: string, dateKey: string): DailyPrayerLo
     xufton: false,
     quran: false,
     takror: false,
+    takrorStatus: 'pending',
+    takrorMissedReason: '',
     zikr: false,
     familyHelp: false,
     sadaqa: false,

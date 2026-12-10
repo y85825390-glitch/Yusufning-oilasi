@@ -133,6 +133,16 @@
         "xufton": { "type": "boolean" },
         "quran": { "type": "boolean" },
         "takror": { "type": "boolean" },
+        "takrorStatus": {
+          "type": "string",
+          "enum": ["pending", "done", "missed"],
+          "description": "Whether daily Quran revision was completed, missed with reason, or still pending."
+        },
+        "takrorMissedReason": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Required explanation when takrorStatus is missed."
+        },
         "zikr": { "type": "boolean" },
         "familyHelp": { "type": "boolean" },
         "sadaqa": { "type": "boolean" },

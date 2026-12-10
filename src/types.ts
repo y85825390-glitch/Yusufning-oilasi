@@ -46,6 +46,8 @@ export interface SiteConfig {
   updatedAt?: Timestamp;
 }
 
+export type TakrorStatus = 'pending' | 'done' | 'missed';
+
 export interface DailyPrayerLog {
   uid: string;
   dateKey: string;
@@ -56,6 +58,8 @@ export interface DailyPrayerLog {
   xufton: boolean;
   quran: boolean;
   takror?: boolean;
+  takrorStatus?: TakrorStatus;
+  takrorMissedReason?: string;
   zikr: boolean;
   familyHelp: boolean;
   sadaqa: boolean;

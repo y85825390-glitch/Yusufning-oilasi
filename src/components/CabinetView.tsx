@@ -53,6 +53,11 @@ interface CabinetViewProps {
   onRequestNotificationPermission: () => Promise<NotificationPermission>;
   onSendTestNotification: () => Promise<void>;
   onToggleAction: (dateKey: string, actionKey: ActionKey) => Promise<void>;
+  onRecordTakrorOutcome: (
+    dateKey: string,
+    status: 'done' | 'missed',
+    missedReason?: string
+  ) => Promise<void>;
   onUpdateMemorizedPora: (poraCount: number) => Promise<number>;
   onUpdateProfile: (values: {
     displayName: string;
@@ -85,6 +90,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   onRequestNotificationPermission,
   onSendTestNotification,
   onToggleAction,
+  onRecordTakrorOutcome,
   onUpdateMemorizedPora,
   onUpdateProfile,
   onSaveSiteConfig,
@@ -103,7 +109,10 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       : 4
   );
   const [savingPora, setSavingPora] = useState(false);
-  const [pendingTakrorAfterSetup, setPendingTakrorAfterSetup] = useState(false);
+  const [showMissedReasonModal, setShowMissedReasonModal] = useState(false);
+  const [missedReasonInput, setMissedReasonInput] = useState('');
+  const [missedReasonError, setMissedReasonError] = useState<string | null>(null);
+  const [savingTakrorOutcome, setSavingTakrorOutcome] = useState(false);
   const [pendingAction, setPendingAction] = useState<ActionKey | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
@@ -132,6 +141,12 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
   const activeLog =
     dailyLogs[selectedDateKey] ?? createEmptyDailyLog(member.uid, selectedDateKey);
 
+  const isTakrorDone =
+    Boolean(activeLog.takror) || activeLog.takrorStatus === 'done';
+  const isTakrorMissed =
+    !isTakrorDone && activeLog.takrorStatus === 'missed';
+  const savedMissedReason = activeLog.takrorMissedReason ?? '';
+
   const rankInfo = useMemo(
     () => getMotivationRank(member.totalPoints),
     [member.totalPoints]
@@ -150,6 +165,58 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
       );
     } finally {
       setPendingAction(null);
+    }
+  };
+
+  const handleMarkTakrorDone = async () => {
+    setActionError(null);
+    setSavingTakrorOutcome(true);
+    try {
+      await onRecordTakrorOutcome(selectedDateKey, 'done');
+      setSavedToast("Kunlik Qur'on takrori bajarilgan deb belgilandi (+15 ball).");
+      window.setTimeout(() => setSavedToast(null), 3500);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Takrorni saqlashda xatolik yuz berdi."
+      );
+    } finally {
+      setSavingTakrorOutcome(false);
+    }
+  };
+
+  const openMissedReasonDialog = () => {
+    setMissedReasonInput(savedMissedReason);
+    setMissedReasonError(null);
+    setShowMissedReasonModal(true);
+  };
+
+  const handleSaveMissedReason = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = missedReasonInput.trim().replace(/\s+/g, ' ');
+    if (cleaned.length < 3) {
+      setMissedReasonError(
+        "Iltimos, takror qilmaganingiz sababini kamida 3 ta harf bilan yozing."
+      );
+      return;
+    }
+
+    setMissedReasonError(null);
+    setSavingTakrorOutcome(true);
+    try {
+      await onRecordTakrorOutcome(selectedDateKey, 'missed', cleaned);
+      setShowMissedReasonModal(false);
+      setSavedToast("Takror qilinmagani sababi saqlandi.");
+      window.setTimeout(() => setSavedToast(null), 3500);
+    } catch (err) {
+      setMissedReasonError(
+        err instanceof Error
+          ? err.message
+          : "Sababni saqlashda xatolik yuz berdi."
+      );
+    } finally {
+      setSavingTakrorOutcome(false);
     }
   };
 
@@ -560,7 +627,6 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                     type="button"
                     onClick={() => {
                       setPoraInput(4);
-                      setPendingTakrorAfterSetup(true);
                       setShowTakrorModal(true);
                     }}
                     className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-amber-50/50 transition-colors cursor-pointer min-h-[68px]"
@@ -601,7 +667,6 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                       type="button"
                       onClick={() => {
                         setPoraInput(0);
-                        setPendingTakrorAfterSetup(false);
                         setShowTakrorModal(true);
                       }}
                       className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0 min-h-[36px]"
@@ -611,60 +676,109 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                   </div>
                 ) : (
                   <div
-                    className={`flex items-center justify-between gap-2 px-5 py-4 transition-colors min-h-[68px] ${
-                      activeLog.takror ? 'bg-emerald-50/60' : 'hover:bg-slate-50'
+                    className={`px-5 py-4 space-y-3 transition-colors ${
+                      isTakrorDone
+                        ? 'bg-emerald-50/60'
+                        : isTakrorMissed
+                          ? 'bg-amber-50/50'
+                          : ''
                     }`}
                   >
-                    <button
-                      type="button"
-                      disabled={pendingAction === 'takror'}
-                      onClick={() => handleToggle('takror')}
-                      className="flex-1 flex items-start gap-3.5 text-left min-w-0 cursor-pointer"
-                    >
-                      <span
-                        className={`mt-0.5 w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
-                          activeLog.takror
-                            ? 'bg-[#043931] border-[#043931] text-white'
-                            : 'border-slate-300 bg-white text-transparent'
-                        }`}
-                      >
-                        <Check className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-bold text-slate-900">
-                            Kunlik Qur'on takrori
-                          </span>
-                          <span className="text-xs font-mono tabular-nums text-[#043931] font-semibold">
-                            ({takrorPlan.memorizedPora} pora)
-                          </span>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <span
+                          className={`mt-0.5 w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                            isTakrorDone
+                              ? 'bg-[#043931] border-[#043931] text-white'
+                              : isTakrorMissed
+                                ? 'bg-amber-100 border-amber-300 text-amber-800'
+                                : 'border-slate-300 bg-white text-slate-500'
+                          }`}
+                        >
+                          {isTakrorDone ? (
+                            <Check className="w-4 h-4" />
+                          ) : (
+                            <BookOpen className="w-4 h-4" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-slate-900">
+                              Kunlik Qur'on takrori
+                            </span>
+                            <span className="text-xs font-mono tabular-nums text-[#043931] font-semibold">
+                              · {takrorPlan.memorizedPora} pora
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-700 mt-0.5 font-medium">
+                            Kunlik me'yor: {takrorPlan.minDailyPages}–{takrorPlan.maxDailyPages} bet takror
+                          </p>
+                          {isTakrorDone && (
+                            <p className="text-xs text-emerald-700 font-medium mt-1">
+                              Bajarildi — bugungi takror belgilandi
+                            </p>
+                          )}
+                          {isTakrorMissed && (
+                            <p className="text-xs text-amber-900 mt-1">
+                              <span className="font-semibold">Qilinmadi · Sabab:</span>{' '}
+                              {savedMissedReason}
+                            </p>
+                          )}
                         </div>
-                        <p className="text-xs text-slate-600 mt-0.5">
-                          Kuniga {takrorPlan.minDailyPages} bet, qurbingiz yetsa{' '}
-                          {takrorPlan.maxDailyPages} betgacha takror qiling
-                        </p>
                       </div>
-                    </button>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPoraInput(memorizedPoraValue);
+                            setShowTakrorModal(true);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer min-h-[34px]"
+                        >
+                          O'zgartirish
+                        </button>
+                        <span
+                          className={`font-mono tabular-nums text-xs font-semibold ${
+                            isTakrorDone
+                              ? 'text-emerald-700'
+                              : isTakrorMissed
+                                ? 'text-amber-800'
+                                : 'text-slate-500'
+                          }`}
+                        >
+                          {isTakrorMissed ? '0b' : `+${TAKROR_POINTS}b`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pl-10">
                       <button
                         type="button"
-                        onClick={() => {
-                          setPoraInput(memorizedPoraValue);
-                          setPendingTakrorAfterSetup(false);
-                          setShowTakrorModal(true);
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer min-h-[34px]"
-                      >
-                        O'zgartirish
-                      </button>
-                      <span
-                        className={`font-mono tabular-nums text-xs font-semibold ${
-                          activeLog.takror ? 'text-emerald-700' : 'text-slate-500'
+                        disabled={savingTakrorOutcome}
+                        onClick={handleMarkTakrorDone}
+                        className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer min-h-[40px] whitespace-nowrap disabled:opacity-60 ${
+                          isTakrorDone
+                            ? 'bg-[#043931] text-white'
+                            : 'bg-emerald-50 border border-emerald-200 text-[#043931] hover:bg-emerald-100'
                         }`}
                       >
-                        +{TAKROR_POINTS}b
-                      </span>
+                        <Check className="w-3.5 h-3.5" />
+                        {isTakrorDone ? 'Qildim (belgilangan)' : 'Takror qildim'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={savingTakrorOutcome}
+                        onClick={openMissedReasonDialog}
+                        className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer min-h-[40px] whitespace-nowrap disabled:opacity-60 ${
+                          isTakrorMissed
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-900'
+                        }`}
+                      >
+                        {isTakrorMissed ? 'Sababni tahrirlash' : 'Qilmadim (sabab yozish)'}
+                      </button>
                     </div>
                   </div>
                 )}
@@ -811,20 +925,13 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                   setActionError(null);
                   try {
                     const saved = await onUpdateMemorizedPora(poraInput);
-                    if (
-                      saved > 0 &&
-                      pendingTakrorAfterSetup &&
-                      !activeLog.takror
-                    ) {
-                      await onToggleAction(selectedDateKey, 'takror');
-                    }
                     setShowTakrorModal(false);
                     setSavedToast(
                       saved > 0
-                        ? `Kunlik Qur'on takrori belgilandi: kuniga ${previewTakrorPlan.minDailyPages}–${previewTakrorPlan.maxDailyPages} bet.`
+                        ? `Kunlik reja saqlandi: kuniga ${previewTakrorPlan.minDailyPages}–${previewTakrorPlan.maxDailyPages} bet. Endi bugungi takror holatini belgilang.`
                         : "Saqlandi — sizga kunlik takror shart emas."
                     );
-                    window.setTimeout(() => setSavedToast(null), 4000);
+                    window.setTimeout(() => setSavedToast(null), 4500);
                   } catch (err) {
                     setActionError(
                       err instanceof Error
@@ -841,9 +948,7 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
                   ? 'Saqlanmoqda...'
                   : poraInput === 0
                     ? 'Saqlash (shart emas)'
-                    : pendingTakrorAfterSetup
-                      ? 'Saqlash va belgilash'
-                      : 'Rejani saqlash'}
+                    : 'Rejani saqlash'}
               </button>
               <button
                 type="button"
@@ -854,6 +959,123 @@ export const CabinetView: React.FC<CabinetViewProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Mandatory Reason Modal when Daily Takror is Missed */}
+      {showMissedReasonModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="missed-takror-title"
+        >
+          <form
+            onSubmit={handleSaveMissedReason}
+            className="w-full sm:max-w-md bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl p-6"
+          >
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <h3
+                  id="missed-takror-title"
+                  className="text-lg font-bold text-slate-900"
+                >
+                  Nega bugungi takrorni qila olmadingiz?
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Kunlik me'yoringiz: {takrorPlan.minDailyPages}–{takrorPlan.maxDailyPages} bet. Sababini yozib qo'ying.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMissedReasonModal(false)}
+                aria-label="Yopish"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {missedReasonError && (
+              <div
+                role="alert"
+                className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800"
+              >
+                {missedReasonError}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  'Vaqtim yetmadi',
+                  'Safarda edim',
+                  'Bemor edim / charchadim',
+                  "Ish yoki o'qish ko'payib ketdi",
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setMissedReasonInput(preset);
+                      setMissedReasonError(null);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer min-h-[36px] ${
+                      missedReasonInput === preset
+                        ? 'bg-amber-50 border-amber-300 text-amber-900'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="takror-missed-reason"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
+                  Qilmaganingiz sababi (majburiy)
+                </label>
+                <textarea
+                  id="takror-missed-reason"
+                  rows={3}
+                  required
+                  minLength={3}
+                  maxLength={240}
+                  autoFocus
+                  value={missedReasonInput}
+                  onChange={(e) => {
+                    setMissedReasonInput(e.target.value);
+                    if (missedReasonError) setMissedReasonError(null);
+                  }}
+                  placeholder="Masalan: Bugun ishdan kech qaytdim, ertaga ikki hissa takror qilib olaman..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-[#043931]/25 focus:border-[#043931]"
+                />
+                <p className="text-[11px] text-slate-500 mt-1 text-right font-mono tabular-nums">
+                  {missedReasonInput.trim().length}/240
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={savingTakrorOutcome}
+                className="flex-1 py-3 px-4 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700 transition-colors cursor-pointer min-h-[44px] disabled:opacity-60"
+              >
+                {savingTakrorOutcome ? 'Saqlanmoqda...' : 'Sababni saqlash'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMissedReasonModal(false)}
+                className="py-3 px-4 rounded-xl bg-slate-100 text-slate-800 text-sm font-medium hover:bg-slate-200 transition-colors cursor-pointer min-h-[44px]"
+              >
+                Bekor qilish
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
