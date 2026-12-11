@@ -144,6 +144,7 @@ export async function fetchSiteConfig(): Promise<SiteConfig | null> {
 
 export async function registerMemberWithNameOnly(params: {
   displayName: string;
+  familyRole?: FamilyRole;
   city?: string;
 }): Promise<MemberProfile> {
   const todayDate = getTodayDateKey();
@@ -154,6 +155,7 @@ export async function registerMemberWithNameOnly(params: {
 
   const uid = generateMemberId();
   const safeCity = sanitizeCity(params.city ?? 'Toshkent');
+  const safeFamilyRole: FamilyRole = params.familyRole ?? "A'zo";
 
   // Check whether an admin already exists
   const existingConfig = await fetchSiteConfig();
@@ -164,7 +166,7 @@ export async function registerMemberWithNameOnly(params: {
     familyGroup: FAMILY_GROUP_ID,
     role,
     displayName: safeName,
-    familyRole: "A'zo" as FamilyRole,
+    familyRole: safeFamilyRole,
     city: safeCity,
     madhab: 'hanafi' as MadhabType,
     memorizedPora: -1,
@@ -206,7 +208,7 @@ export async function registerMemberWithNameOnly(params: {
         familyGroup: FAMILY_GROUP_ID,
         role: 'admin',
         displayName: safeName,
-        familyRole: "A'zo",
+        familyRole: safeFamilyRole,
         city: safeCity,
         madhab: 'hanafi',
         memorizedPora: -1,
@@ -232,7 +234,7 @@ export async function registerMemberWithNameOnly(params: {
       familyGroup: FAMILY_GROUP_ID,
       role: 'member',
       displayName: safeName,
-      familyRole: "A'zo",
+      familyRole: safeFamilyRole,
       city: safeCity,
       madhab: 'hanafi',
       memorizedPora: -1,

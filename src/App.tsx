@@ -41,6 +41,7 @@ import {
   getLocalMemberId,
   recordDailyTakrorOutcome,
   registerMemberWithNameOnly,
+  setLocalMemberId,
   toggleDailyAction,
   updateMemberSettings,
   updateMemorizedPora,
@@ -257,6 +258,49 @@ export default function App() {
           ? err.message
           : "Saqlashda xatolik yuz berdi. Qaytadan urinib ko'ring."
       );
+    } finally {
+      setRegistering(false);
+    }
+  };
+
+  const handleQuickRoleEnter = async (role: 'Ona' | 'Ota') => {
+    setRegisterError(null);
+    setRemovedNotice(null);
+    setRegistering(true);
+    try {
+      if (notificationsSupported && notificationPermission === 'default') {
+        void requestPermission().catch(() => undefined);
+      }
+      const existingMember = leaderboardMembers.find(
+        (m) =>
+          m.familyGroup === FAMILY_GROUP_ID &&
+          m.displayName === role &&
+          m.familyRole === role
+      );
+      if (existingMember) {
+        setLocalMemberId(existingMember.uid);
+        setMemberId(existingMember.uid);
+        setMemberProfile(existingMember);
+        setActiveTab('cabinet');
+        return;
+      }
+
+      const created = await registerMemberWithNameOnly({
+        displayName: role,
+        familyRole: role,
+        city: siteConfig?.defaultCity ?? guestCity,
+      });
+      setMemberId(created.uid);
+      setMemberProfile(created);
+      setDailyLogs({});
+      setActiveTab('cabinet');
+    } catch (err) {
+      setRegisterError(
+        err instanceof Error
+          ? err.message
+          : "Kirishda xatolik yuz berdi. Qaytadan urinib ko'ring."
+      );
+      setActiveTab('cabinet');
     } finally {
       setRegistering(false);
     }
@@ -514,25 +558,48 @@ export default function App() {
                 <InstallAppAction variant="hero" />
 
                 {/* Secondary Action Row */}
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('cabinet')}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors cursor-pointer min-h-[48px]"
-                  >
-                    {memberProfile
-                      ? "Shaxsiy kabinetga o'tish"
-                      : "Ism sharif bilan kirish"}
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('leaderboard')}
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer min-h-[48px]"
-                  >
-                    <Trophy className="w-4 h-4 text-[#B8860B]" />
-                    Reyting jadvali
-                  </button>
+                <div className="space-y-3">
+                  {!memberProfile && (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={registering}
+                        onClick={() => handleQuickRoleEnter('Ona')}
+                        className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] active:scale-[0.98] transition-all cursor-pointer min-h-[48px] min-w-[112px] whitespace-nowrap disabled:opacity-60"
+                      >
+                        Ona
+                      </button>
+                      <button
+                        type="button"
+                        disabled={registering}
+                        onClick={() => handleQuickRoleEnter('Ota')}
+                        className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] active:scale-[0.98] transition-all cursor-pointer min-h-[48px] min-w-[112px] whitespace-nowrap disabled:opacity-60"
+                      >
+                        Ota
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('cabinet')}
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors cursor-pointer min-h-[48px]"
+                    >
+                      {memberProfile
+                        ? "Shaxsiy kabinetga o'tish"
+                        : "Ism sharif bilan kirish"}
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('leaderboard')}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 transition-colors cursor-pointer min-h-[48px]"
+                    >
+                      <Trophy className="w-4 h-4 text-[#B8860B]" />
+                      Reyting jadvali
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -829,10 +896,7 @@ export default function App() {
                 </p>
               </div>
             ) : !memberProfile ? (
-              <form
-                onSubmit={handleNameRegister}
-                className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 max-w-md mx-auto"
-              >
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 max-w-md mx-auto">
                 <div className="text-center mb-6">
                   <img
                     src="/pwa-192x192.png"
@@ -846,7 +910,7 @@ export default function App() {
                   <p className="text-sm text-slate-600 mt-1.5">
                     {!siteConfig
                       ? "Saytga birinchi bo'lib kirganingiz uchun sizga Admin boshqaruv huquqi beriladi."
-                      : "Davom etish uchun faqat ism sharifingizni kiriting."}
+                      : "Ona yoki Ota tugmasini bosing yoxud ism sharifingizni kiriting."}
                   </p>
                 </div>
 
@@ -859,36 +923,64 @@ export default function App() {
                   </div>
                 )}
 
-                <div>
-                  <label
-                    htmlFor="quick-full-name"
-                    className="block text-sm font-medium text-slate-800 mb-1.5"
+                <div className="grid grid-cols-2 gap-3 mb-6">
+                  <button
+                    type="button"
+                    disabled={registering}
+                    onClick={() => handleQuickRoleEnter('Ona')}
+                    className="inline-flex items-center justify-center px-4 py-3.5 rounded-xl bg-[#043931] text-white text-base font-bold hover:bg-[#064e43] active:scale-[0.98] transition-all cursor-pointer min-h-[52px] whitespace-nowrap disabled:opacity-60"
                   >
-                    Ism sharifingiz
-                  </label>
-                  <input
-                    id="quick-full-name"
-                    type="text"
-                    required
-                    minLength={2}
-                    maxLength={60}
-                    autoFocus
-                    value={fullNameInput}
-                    onChange={(e) => setFullNameInput(e.target.value)}
-                    placeholder="Masalan: Yusufbek Karimov"
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-[#043931]/25 focus:border-[#043931] min-h-[48px]"
-                  />
+                    Ona
+                  </button>
+                  <button
+                    type="button"
+                    disabled={registering}
+                    onClick={() => handleQuickRoleEnter('Ota')}
+                    className="inline-flex items-center justify-center px-4 py-3.5 rounded-xl bg-[#043931] text-white text-base font-bold hover:bg-[#064e43] active:scale-[0.98] transition-all cursor-pointer min-h-[52px] whitespace-nowrap disabled:opacity-60"
+                  >
+                    Ota
+                  </button>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={registering}
-                  className="mt-5 w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#043931] text-white text-sm font-semibold hover:bg-[#064e43] active:scale-[0.98] transition-all cursor-pointer min-h-[48px] disabled:opacity-60"
-                >
-                  <ArrowRight className="w-4 h-4" />
-                  {registering ? 'Kirilmoqda...' : 'Kabinetga kirish'}
-                </button>
-              </form>
+                <div className="relative flex items-center gap-3 mb-5">
+                  <div className="flex-1 h-px bg-slate-200" />
+                  <span className="text-xs text-slate-500 whitespace-nowrap">
+                    yoki ism sharif bilan kirish
+                  </span>
+                  <div className="flex-1 h-px bg-slate-200" />
+                </div>
+
+                <form onSubmit={handleNameRegister}>
+                  <div>
+                    <label
+                      htmlFor="quick-full-name"
+                      className="block text-sm font-medium text-slate-800 mb-1.5"
+                    >
+                      Ism sharifingiz
+                    </label>
+                    <input
+                      id="quick-full-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={60}
+                      value={fullNameInput}
+                      onChange={(e) => setFullNameInput(e.target.value)}
+                      placeholder="Masalan: Yusufbek Karimov"
+                      className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-[#043931]/25 focus:border-[#043931] min-h-[48px]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={registering}
+                    className="mt-4 w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 active:scale-[0.98] transition-all cursor-pointer min-h-[48px] disabled:opacity-60"
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                    {registering ? 'Kirilmoqda...' : 'Kabinetga kirish'}
+                  </button>
+                </form>
+              </div>
             ) : (
               <CabinetView
                 member={memberProfile}
